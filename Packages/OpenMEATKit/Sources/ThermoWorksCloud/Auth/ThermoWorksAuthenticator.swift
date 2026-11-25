@@ -108,6 +108,14 @@ public struct ThermoWorksAuthenticator: Sendable {
                let envelope = try? JSONDecoder().decode(FirebaseErrorEnvelope.self, from: data) {
                 throw ThermoWorksError.authenticationFailed(AuthFailureReason(firebaseMessage: envelope.error.message))
             }
+            if authErrors, response.statusCode == 401,
+               String(decoding: data, as: UTF8.self).localizedCaseInsensitiveContains("app check") {
+                // ThermoWorks enforces Firebase App Check on the password grant, which rejects
+                // non-SDK clients before credentials are checked. Password sign-in is retired;
+                // use an Integrations API key instead (see `APIKeyThermoWorksService`).
+                throw ThermoWorksError.authenticationFailed(.other(
+                    "Password sign-in is blocked by ThermoWorks App Check. Use an API key from Account → Integrations instead."))
+            }
             throw ThermoWorksError.http(status: response.statusCode, body: String(decoding: data, as: UTF8.self))
         }
         do {

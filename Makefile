@@ -29,9 +29,9 @@ test-unit:
 test-integration:
 	swift test --package-path $(PACKAGE) --filter IntegrationTests
 
-## Real ThermoWorks Cloud smoke test (read-only). Needs THERMOWORKS_EMAIL / THERMOWORKS_PASSWORD.
+## Real ThermoWorks Cloud smoke test (read-only). Needs THERMOWORKS_API_KEY.
 test-live:
-	@test -n "$$THERMOWORKS_EMAIL" || (echo "Set THERMOWORKS_EMAIL and THERMOWORKS_PASSWORD" && exit 1)
+	@test -n "$$THERMOWORKS_API_KEY" || (echo "Set THERMOWORKS_API_KEY" && exit 1)
 	swift test --package-path $(PACKAGE) --filter LiveCloudSmokeTests
 
 ## App unit + UI tests on the simulator.

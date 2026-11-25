@@ -2,8 +2,11 @@ import SwiftUI
 
 struct LoginView: View {
     @Environment(AppModel.self) private var model
-    @State private var email = ""
-    @State private var password = ""
+    @State private var apiKey = ""
+
+    private var trimmedKey: String {
+        apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         NavigationStack {
@@ -11,21 +14,19 @@ struct LoginView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("OpenMEAT").font(.largeTitle.bold())
-                        Text("Sign in with your ThermoWorks account to see your RFX probes.")
+                        Text("Connect with a ThermoWorks Integrations API key to see your RFX probes.")
                             .foregroundStyle(.secondary)
                     }
                     .listRowBackground(Color.clear)
                 }
                 Section {
-                    TextField("Email", text: $email)
-                        .textContentType(.username)
-                        .keyboardType(.emailAddress)
+                    SecureField("API key (twk_…)", text: $apiKey)
+                        .textContentType(.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .accessibilityIdentifier(AccessibilityID.Login.email)
-                    SecureField("Password", text: $password)
-                        .textContentType(.password)
-                        .accessibilityIdentifier(AccessibilityID.Login.password)
+                        .accessibilityIdentifier(AccessibilityID.Login.apiKey)
+                } footer: {
+                    Text("Create a read-only key in ThermoWorks Cloud → Account → Integrations. The full key is shown once; paste it here.")
                 }
                 if let error = model.signInError {
                     Text(error)
@@ -34,16 +35,16 @@ struct LoginView: View {
                 }
                 Section {
                     Button {
-                        Task { await model.signIn(email: email, password: password) }
+                        Task { await model.connect(apiKey: apiKey) }
                     } label: {
                         if model.phase == .signingIn {
                             ProgressView().frame(maxWidth: .infinity)
                         } else {
-                            Text("Sign in").frame(maxWidth: .infinity)
+                            Text("Connect").frame(maxWidth: .infinity)
                         }
                     }
-                    .disabled(email.isEmpty || password.isEmpty || model.phase == .signingIn)
-                    .accessibilityIdentifier(AccessibilityID.Login.signIn)
+                    .disabled(trimmedKey.isEmpty || model.phase == .signingIn)
+                    .accessibilityIdentifier(AccessibilityID.Login.connect)
                 }
                 Section {
                     Button("Try demo mode (simulated probes)") { model.enterDemo() }

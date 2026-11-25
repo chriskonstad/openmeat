@@ -28,6 +28,11 @@ public enum ThermoWorksError: Error, Sendable, Equatable {
     case authenticationFailed(AuthFailureReason)
     /// The refresh token was rejected; the user must sign in again.
     case sessionExpired
+    /// The Integrations API key was rejected (invalid, expired, revoked, or out of scope).
+    /// Create a new key in ThermoWorks Cloud → Account → Integrations.
+    case invalidAPIKey(String)
+    /// The Integrations API rate limit was hit. Honor `retryAfter` before retrying.
+    case rateLimited(retryAfter: Int?)
     case notFound(String)
     case http(status: Int, body: String)
     case network(String)
@@ -46,6 +51,10 @@ extension ThermoWorksError: LocalizedError {
             case .other(let message): "Sign-in failed: \(message)"
             }
         case .sessionExpired: "Your session expired. Please sign in again."
+        case .invalidAPIKey: "This API key was rejected. Create a new one in ThermoWorks Cloud → Account → Integrations."
+        case .rateLimited(let retryAfter):
+            if let retryAfter { "ThermoWorks rate limit reached. Try again in \(retryAfter)s." }
+            else { "ThermoWorks rate limit reached. Try again in a minute." }
         case .notFound(let what): "\(what) not found."
         case .http(let status, _): "ThermoWorks Cloud returned an error (\(status))."
         case .network(let message): "Network error: \(message)"

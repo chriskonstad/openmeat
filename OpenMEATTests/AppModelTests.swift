@@ -2,6 +2,7 @@ import CookCore
 import CookSession
 import Foundation
 import Testing
+import ThermoWorksCloud
 import ThermoWorksMock
 @testable import OpenMEAT
 
@@ -50,6 +51,31 @@ struct AppModelTests {
         await model.signOut()
         #expect(model.activeCook == nil)
         #expect(model.phase == .signedOut)
+    }
+
+    @Test func apiKeySessionRestoresReadyServiceWithoutNetwork() {
+        let defaults = UserDefaults(suiteName: "openmeat-tests-\(UUID().uuidString)")!
+        let settings = AppSettings(defaults: defaults)
+        settings.pollIntervalSeconds = 15
+        let credentials = InMemoryCredentialStore()
+        credentials.saveAPIKey(StoredAPIKeySession(
+            apiKey: "twk_test",
+            baseURL: APIKeyThermoWorksService.defaultBaseURL,
+            account: APIKeyAccount(recommendedPollSeconds: 60)))
+
+        let model = AppModel(
+            launch: LaunchConfiguration(),
+            settings: settings,
+            channels: ChannelPreferences(defaults: defaults),
+            store: InMemoryCookStore(),
+            credentials: credentials,
+            notificationCenter: FakeNotificationCenter(),
+            liveActivities: NoLiveActivityController())
+
+        #expect(model.phase == .ready)
+        #expect(!model.isDemo)
+        #expect(model.service is APIKeyThermoWorksService)
+        #expect(settings.pollIntervalSeconds == 60)
     }
 
     /// Polls a condition without fixed sleeps longer than needed.

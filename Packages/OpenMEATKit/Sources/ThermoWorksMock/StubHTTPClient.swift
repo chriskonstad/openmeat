@@ -8,18 +8,20 @@ public final class StubHTTPClient: HTTPClient {
     public struct Response: Sendable {
         public var status: Int
         public var body: Data
+        public var headers: [String: String]
 
-        public init(status: Int = 200, body: Data) {
+        public init(status: Int = 200, body: Data, headers: [String: String] = [:]) {
             self.status = status
             self.body = body
+            self.headers = headers
         }
 
-        public static func fixture(_ name: String, status: Int = 200) -> Response {
-            Response(status: status, body: Fixtures.data(name))
+        public static func fixture(_ name: String, status: Int = 200, headers: [String: String] = [:]) -> Response {
+            Response(status: status, body: Fixtures.data(name), headers: headers)
         }
 
-        public static func json(_ string: String, status: Int = 200) -> Response {
-            Response(status: status, body: Data(string.utf8))
+        public static func json(_ string: String, status: Int = 200, headers: [String: String] = [:]) -> Response {
+            Response(status: status, body: Data(string.utf8), headers: headers)
         }
     }
 
@@ -65,8 +67,10 @@ public final class StubHTTPClient: HTTPClient {
         guard let response else {
             throw ThermoWorksError.network("No stub for \(method) \(target)")
         }
+        var fields = ["Content-Type": "application/json"]
+        for (key, value) in response.headers { fields[key] = value }
         let http = HTTPURLResponse(url: request.url!, statusCode: response.status, httpVersion: "HTTP/1.1",
-                                   headerFields: ["Content-Type": "application/json"])!
+                                   headerFields: fields)!
         return (response.body, http)
     }
 
@@ -88,6 +92,14 @@ public extension StubHTTPClient {
         stub.on("POST", "/documents:runQuery", .fixture("devices_run_query"))
         stub.on("GET", "/documents/devices/RFX-TEST-1/channels", .fixture("channels_list"))
         stub.on("POST", "/documents:batchGet", .fixture("channels_batch_get"))
+        return stub
+    }
+
+    /// A stub pre-wired with the happy-path Integrations API fixtures (gateway + one RFX MEAT).
+    static func apiKeyHappyPath() -> StubHTTPClient {
+        let stub = StubHTTPClient()
+        stub.on("GET", "/v1/me", .fixture("api_me"))
+        stub.on("GET", "/v1/devices", .fixture("api_devices", headers: ["ETag": "W/\"test-etag\""]))
         return stub
     }
 }

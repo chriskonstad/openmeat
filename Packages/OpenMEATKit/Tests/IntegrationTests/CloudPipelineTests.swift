@@ -3,7 +3,7 @@ import CookSession
 import Foundation
 import Synchronization
 import Testing
-import ThermoWorksCloud
+@testable import ThermoWorksCloud
 import ThermoWorksMock
 
 /// The real `LiveThermoWorksService` end to end over stubbed HTTP: sign in → discover → poll → record.
@@ -34,6 +34,34 @@ struct CloudPipelineTests {
         #expect(abs(tip.temperature.fahrenheit - 151.3) < 0.001)
         #expect(tip.time == t0)
         #expect(snapshot.cook.series[probes[1].key]?.last?.temperature.fahrenheit == 248)
+
+        _ = try await session.end()
+        #expect(try await store.summaries().count == 1)
+    }
+
+    @Test func apiKeyConnectDiscoverAndRecord() async throws {
+        let stub = StubHTTPClient.apiKeyHappyPath()
+        let (service, account) = try await APIKeyThermoWorksService.connect(apiKey: "twk_test", http: stub)
+        #expect(account.recommendedPollSeconds == 60)
+
+        let devices = try await ProbeDiscovery.discover(using: service)
+        #expect(devices.map(\.device.serial).sorted() == ["RFX-GW-1", "RFX-MEAT-1"])
+
+        let probes = ProbeDiscovery.probes(from: devices)
+        // Meat core first, then its shaft sensors, then the gateway ambient.
+        #expect(probes.map(\.label) == ["Brisket", "Tip", "Sensor 2", "Ambient"])
+        #expect(probes.map(\.role) == [.internal, .sensor, .sensor, .ambient])
+
+        let store = InMemoryCookStore()
+        let readingTime = try #require(FirestoreTimestamp.parse("2026-11-04T14:11:50.000Z"))
+        let session = LiveCookSession(cook: Cook(title: "Brisket", startedAt: readingTime, probes: probes),
+                                      service: service, store: store, timeSource: ManualTimeSource(readingTime))
+        let snapshot = await session.pollOnce()
+        #expect(snapshot.lastError == nil)
+        let tip = try #require(snapshot.cook.series[probes[0].key]?.last)
+        #expect(abs(tip.temperature.fahrenheit - 151.3) < 0.001)
+        #expect(tip.time == readingTime)
+        #expect(snapshot.cook.series[probes[3].key]?.last?.temperature.fahrenheit == 225.4)
 
         _ = try await session.end()
         #expect(try await store.summaries().count == 1)

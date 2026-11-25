@@ -1,0 +1,12 @@
+{
+  "accountId": "test-account-id",
+  "apiKey": {
+    "id": "test-key-id",
+    "name": "OpenMEAT",
+    "scopes": ["read:devices"],
+    "deviceIds": null
+  },
+  "plan": { "id": null, "apiTier": "free" },
+  "rateLimit": { "perMinute": 4, "perDay": 3000 },
+  "recommendedPollSeconds": 60
+}

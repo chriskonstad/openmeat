@@ -45,6 +45,16 @@ struct AuthTests {
         }
     }
 
+    @Test func appCheckRejectionExplainsAPIKeyMove() async {
+        let stub = StubHTTPClient()
+        stub.on("POST", "accounts:signInWithPassword", .json(
+            #"{"error":{"code":401,"message":"Firebase App Check token is invalid."}}"#, status: 401))
+        await #expect(throws: ThermoWorksError.authenticationFailed(.other(
+            "Password sign-in is blocked by ThermoWorks App Check. Use an API key from Account → Integrations instead."))) {
+            try await authenticator(stub).signIn(email: "a@b.c", password: "pw")
+        }
+    }
+
     @Test func fetchProject() async throws {
         let project = try await authenticator(.thermoWorksHappyPath()).fetchProject()
         #expect(project == ThermoWorksProject(projectID: "tw-test", storageBucket: "tw-test.appspot.com"))

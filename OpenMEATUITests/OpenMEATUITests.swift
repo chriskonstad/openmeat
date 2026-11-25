@@ -57,8 +57,8 @@ final class OpenMEATUITests: XCTestCase {
     func testLoginScreenOffersDemoMode() {
         app.launchArguments = ["-OM_RESET", "1", "-OM_NO_ANIMATIONS", "1"]
         app.launch()
-        XCTAssertTrue(element(AccessibilityID.Login.email).waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons[AccessibilityID.Login.signIn].isEnabled)
+        XCTAssertTrue(element(AccessibilityID.Login.apiKey).waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons[AccessibilityID.Login.connect].isEnabled)
         app.buttons[AccessibilityID.Login.demo].tap()
         XCTAssertTrue(element(AccessibilityID.StartCook.title).waitForExistence(timeout: 10))
     }

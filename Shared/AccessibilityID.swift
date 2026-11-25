@@ -5,9 +5,8 @@ enum AccessibilityID {
     static func deviceBattery(_ serial: String) -> String { "battery.\(serial)" }
 
     enum Login {
-        static let email = "login.email"
-        static let password = "login.password"
-        static let signIn = "login.signIn"
+        static let apiKey = "login.apiKey"
+        static let connect = "login.connect"
         static let demo = "login.demo"
         static let error = "login.error"
     }

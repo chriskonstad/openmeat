@@ -1,0 +1,107 @@
+{
+  "generatedAt": "2026-11-04T14:12:14.228Z",
+  "devices": [
+    {
+      "id": "RFX-GW-1",
+      "serial": "RFX-GW-1",
+      "label": "Gateway",
+      "model": "rfx gateway",
+      "type": "rfx",
+      "battery": 82,
+      "batteryState": "discharging",
+      "wifiSignal": -41,
+      "gatewaySignal": null,
+      "lastSeen": "2026-11-04T14:12:10.000Z",
+      "transmitIntervalSeconds": 30,
+      "channels": [
+        {
+          "id": "1",
+          "number": 1,
+          "label": "",
+          "type": "Pro-Series",
+          "enabled": true,
+          "value": 225.4,
+          "units": "F",
+          "status": "NORMAL",
+          "probeFailed": false,
+          "alarming": false,
+          "alarmHigh": null,
+          "alarmLow": null,
+          "minimum": null,
+          "maximum": null,
+          "lastTelemetrySaved": "2026-11-04T14:11:55.000Z",
+          "lastSeen": "2026-11-04T14:12:10.000Z"
+        }
+      ]
+    },
+    {
+      "id": "RFX-MEAT-1",
+      "serial": "RFX-MEAT-1",
+      "label": "Brisket",
+      "model": "rfx meat",
+      "type": "rfx",
+      "battery": 96,
+      "batteryState": "normal",
+      "wifiSignal": null,
+      "gatewaySignal": -66,
+      "lastSeen": "2026-11-04T14:12:10.000Z",
+      "transmitIntervalSeconds": 60,
+      "channels": [
+        {
+          "id": "0",
+          "number": 0,
+          "label": null,
+          "type": "computed",
+          "enabled": true,
+          "value": 151.3,
+          "units": "F",
+          "status": "NORMAL",
+          "probeFailed": false,
+          "alarming": false,
+          "alarmHigh": { "enabled": false, "value": null, "alarming": false },
+          "alarmLow": { "enabled": false, "value": null, "alarming": false },
+          "minimum": null,
+          "maximum": null,
+          "lastTelemetrySaved": "2026-11-04T14:11:50.000Z",
+          "lastSeen": "2026-11-04T14:12:10.000Z"
+        },
+        {
+          "id": "1",
+          "number": 1,
+          "label": "Tip",
+          "type": "rfx meat sensor",
+          "enabled": true,
+          "value": 152.1,
+          "units": "F",
+          "status": "NORMAL",
+          "probeFailed": false,
+          "alarming": false,
+          "alarmHigh": null,
+          "alarmLow": null,
+          "minimum": null,
+          "maximum": null,
+          "lastTelemetrySaved": "2026-11-04T14:11:50.000Z",
+          "lastSeen": "2026-11-04T14:12:10.000Z"
+        },
+        {
+          "id": "2",
+          "number": 2,
+          "label": null,
+          "type": "rfx meat sensor",
+          "enabled": true,
+          "value": 151.3,
+          "units": "F",
+          "status": "NORMAL",
+          "probeFailed": false,
+          "alarming": false,
+          "alarmHigh": null,
+          "alarmLow": null,
+          "minimum": null,
+          "maximum": null,
+          "lastTelemetrySaved": "2026-11-04T14:11:50.000Z",
+          "lastSeen": "2026-11-04T14:12:10.000Z"
+        }
+      ]
+    }
+  ]
+}

@@ -41,7 +41,7 @@ make generate          # project.yml → OpenMEAT.xcodeproj
 open OpenMEAT.xcodeproj
 ```
 
-- **OpenMEAT** scheme: the real app (sign in with ThermoWorks, or tap *Try demo mode*).
+- **OpenMEAT** scheme: the real app (connect with a read-only ThermoWorks Integrations API key from cloud.thermoworks.com → Account → Integrations, or tap *Try demo mode*).
 - **OpenMEAT Demo** scheme: launches straight into a running simulated cook at 60× speed: a gateway with a wired ambient sensor plus two probes (a brisket that stalls, and ribs with a low battery).
 
 To run on a device, create `Config/Signing.local.xcconfig` (git-ignored) with your team, and a bundle-ID prefix you own if `org.openmeat` is taken for you:
@@ -51,7 +51,10 @@ DEVELOPMENT_TEAM = ABCDE12345
 OM_BUNDLE_ID_PREFIX = com.yourname
 ```
 
-Then `make device` builds and installs on a connected iPhone (`DEVICE=<udid>` to pick one).
+Then `just device` builds and installs on a paired iPhone (`just device <udid>` to pick one).
+`just release` archives a Release build and uploads it to App Store Connect (needs
+`APP_STORE_CONNECT_API_KEY_ID` / `APP_STORE_CONNECT_ISSUER_ID` plus the `.p8` in
+`~/.appstoreconnect/private_keys/` — never committed). Run `just` with no arguments to list everything.
 
 ## Layout
 
@@ -66,11 +69,11 @@ Then `make device` builds and installs on a connected iPhone (`DEVICE=<udid>` to
 ## Tests
 
 ```bash
-make test-package      # package unit + hermetic integration tests (macOS, seconds)
-make test-app          # app unit + UI tests on the simulator
-make test              # everything
-make test-live         # optional read-only smoke test against the real cloud
-                       #   THERMOWORKS_EMAIL=… THERMOWORKS_PASSWORD=… make test-live
+just test-package      # package unit + hermetic integration tests (macOS, seconds)
+just test-app          # app unit + UI tests on the simulator
+just test              # everything
+just test-live         # optional read-only smoke test against the real cloud
+                       #   THERMOWORKS_API_KEY=twk_… just test-live
 ```
 
 Override the simulator with `make test-app SIM="iPhone 17" OS=26.4`.

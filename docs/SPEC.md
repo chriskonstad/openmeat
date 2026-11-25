@@ -33,7 +33,7 @@ or gateway configuration — use the official app for that.
 
 | Flow | Description |
 | --- | --- |
-| **Sign in** | Email + password for ThermoWorks Cloud. Credentials → Keychain; tokens refreshed automatically. "Demo mode" uses the mock API (also used by UI tests and App Review). |
+| **Sign in** | Read-only Integrations API key (ThermoWorks Cloud → Account → Integrations). Key → Keychain; reused on relaunch. Poll floor follows the API's `recommendedPollSeconds`. "Demo mode" uses the mock API (also used by UI tests and App Review). |
 | **Start a cook** | Mirrors the hardware: the gateway (online/signal/battery) with its wired sensors, then each wireless probe as one row — include checkbox, name, battery (yellow-orange < 50 %, red < 20 %), connection + signal, core temp, and "Show all 4 sensors". Offline probes default to excluded. "Start cook" → pick which probes/channels belong to this cook, set each sensor's role (meat / ambient) and name — **remembered per channel for next time** — optional title → recording begins. Roles and names can also be changed mid-cook (long-press a card). |
 | **Set target** | Tap a probe card's target chip → wheel/stepper + preset list → done. Target line appears on the graph immediately; ETA starts computing. |
 | **Watch** | Live screen: probe cards (current temp, target, ETA, trend arrow, ambient) on top, interactive chart below, note bar at the bottom. |
@@ -46,10 +46,14 @@ or gateway configuration — use the official app for that.
 
 ## 3. ThermoWorks Cloud API
 
-There is no official public API. The unofficial Python library
+ThermoWorks publishes an official **Integrations API** ([docs](https://cloud.thermoworks.com/api/docs/)):
+read-only API keys (Account → Integrations) over `GET /v1/me` and `GET /v1/devices`.
+The unofficial Python library
 [`python-thermoworks-cloud`](https://github.com/a2hill/python-thermoworks-cloud) documents
-the observed behavior of the ThermoWorks web client (cloud.thermoworks.com). The service is a
+the older behavior of the ThermoWorks web client (cloud.thermoworks.com), which is a
 standard **Firebase** project: Firebase Auth (Identity Toolkit) + Cloud Firestore REST + Firebase Storage.
+Password sign-in against that Firebase project is retired: ThermoWorks enforces Firebase App Check
+on the password grant, which rejects non-SDK clients with HTTP 401 before credentials are checked.
 
 > ⚠️ **Licensing:** the Python library is **GPL-3.0**. A line-by-line port would make OpenMEAT a
 > derivative work (GPL-3.0 is also awkward for App Store distribution). Our Swift client is written
@@ -334,13 +338,13 @@ openmeat/
 | # | Milestone | Done when |
 | --- | --- | --- |
 | M0 | **Skeleton** (this) | Project builds; all suites run green; spec agreed |
-| M1 | **API client** | Sign-in, token refresh, devices, channels (batched), against fixtures + live smoke test; resolve §3.3 unknowns |
+| M1 | **API client** | API-key connect (`/v1/me`), devices + channels with ETag/`304`, rate-limit mapping, against fixtures + live smoke test; legacy Firebase password grant retired (App Check 401); resolve §3.3 unknowns |
 | M2 | **Live cook core** | Session polling, persistence, demo mode end-to-end |
 | M3 | **Chart** | All §7.2 interactions, performance on 16 h cooks |
 | M4 | **Targets, ETA, notifications** | Estimator v1 + replay harness, alerts with lead time |
 | M5 | **Live Activity** | Lock screen + Dynamic Island, background refresh |
 | M6 | **History & notes polish** | History detail, export, quick-note customization |
-| M7 | **Beta** | TestFlight, CI, README/contributing |
+| M7 | **Beta** | TestFlight via `just release`, CI, README/contributing |
 
 ---
 

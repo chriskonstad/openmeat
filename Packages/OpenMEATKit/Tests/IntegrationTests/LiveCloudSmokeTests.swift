@@ -3,25 +3,28 @@ import Foundation
 import Testing
 import ThermoWorksCloud
 
-/// Hits the real ThermoWorks Cloud. Skipped unless credentials are in the environment:
+/// Hits the real ThermoWorks Cloud Integrations API. Skipped unless an API key is in the environment:
 ///
-///     THERMOWORKS_EMAIL=… THERMOWORKS_PASSWORD=… swift test --filter LiveCloudSmokeTests
+///     THERMOWORKS_API_KEY=twk_… swift test --filter LiveCloudSmokeTests
 ///
+/// Create a read-only key in ThermoWorks Cloud → Account → Integrations.
 /// Read-only. Never runs in CI by default.
 enum LiveCredentials {
-    static var value: (email: String, password: String)? {
+    static var apiKey: String? {
         let env = ProcessInfo.processInfo.environment
-        guard let email = env["THERMOWORKS_EMAIL"], let password = env["THERMOWORKS_PASSWORD"] else { return nil }
-        return (email, password)
+        guard let apiKey = env["THERMOWORKS_API_KEY"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !apiKey.isEmpty else { return nil }
+        return apiKey
     }
 }
 
-@Suite("Live cloud smoke test", .enabled(if: LiveCredentials.value != nil, "set THERMOWORKS_EMAIL / THERMOWORKS_PASSWORD"))
+@Suite("Live cloud smoke test", .enabled(if: LiveCredentials.apiKey != nil, "set THERMOWORKS_API_KEY"))
 struct LiveCloudSmokeTests {
 
-    @Test func signInAndReadChannels() async throws {
-        let creds = try #require(LiveCredentials.value)
-        let (service, _, _) = try await LiveThermoWorksService.signIn(email: creds.email, password: creds.password)
+    @Test func connectAndReadChannels() async throws {
+        let apiKey = try #require(LiveCredentials.apiKey)
+        let (service, account) = try await APIKeyThermoWorksService.connect(apiKey: apiKey)
+        #expect(account.recommendedPollSeconds > 0)
         let user = try await service.currentUser()
         #expect(user.accountID != nil)
 

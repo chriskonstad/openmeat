@@ -60,12 +60,15 @@ final class AppModel {
             settings.reset()
             channels.reset()
             credentials.clear()
+            credentials.clearAPIKey()
         }
         if launch.useMock {
             enterDemo(timeScale: launch.timeScale)
             if launch.autoStart {
                 Task { await self.startDemoCook() }
             }
+        } else if let apiKey = credentials.loadAPIKey() {
+            restore(apiKey)
         } else if let session = credentials.load() {
             restore(session)
         } else {
@@ -90,25 +93,33 @@ final class AppModel {
 
     // MARK: Auth
 
-    func signIn(email: String, password: String) async {
+    func connect(apiKey: String, baseURL: URL = APIKeyThermoWorksService.defaultBaseURL) async {
         phase = .signingIn
         signInError = nil
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            signInError = "Enter your ThermoWorks Integrations API key."
+            phase = .signedOut
+            return
+        }
         let credentials = credentials
         do {
-            let result = try await LiveThermoWorksService.signIn(email: email, password: password,
-                                                                 http: Self.makeHTTPClient(),
-                                                                 onRefresh: { refreshed in
-                // Persist rotated tokens.
-                if var stored = credentials.load() {
-                    stored.credentials = refreshed
-                    credentials.save(stored)
-                }
-            })
-            credentials.save(StoredSession(credentials: result.credentials, project: result.project))
+            let result = try await APIKeyThermoWorksService.connect(apiKey: trimmedKey, baseURL: baseURL,
+                                                                    http: Self.makeHTTPClient())
+            credentials.saveAPIKey(StoredAPIKeySession(apiKey: trimmedKey, baseURL: baseURL, account: result.account))
+            credentials.clear()
+            applyRecommendedPollFloor(result.account.recommendedPollSeconds)
             becomeReady(service: result.service, timeSource: SystemTimeSource(), scale: 1, demo: false)
         } catch {
             signInError = error.localizedDescription
             phase = .signedOut
+        }
+    }
+
+    private func applyRecommendedPollFloor(_ recommendedPollSeconds: Int) {
+        let floor = Double(max(recommendedPollSeconds, 1))
+        if settings.pollIntervalSeconds < floor {
+            settings.pollIntervalSeconds = floor
         }
     }
 
@@ -120,6 +131,13 @@ final class AppModel {
         })
         becomeReady(service: LiveThermoWorksService(project: stored.project, tokens: tokens,
                                                     http: Self.makeHTTPClient()),
+                    timeSource: SystemTimeSource(), scale: 1, demo: false)
+    }
+
+    private func restore(_ stored: StoredAPIKeySession) {
+        applyRecommendedPollFloor(stored.account.recommendedPollSeconds)
+        becomeReady(service: APIKeyThermoWorksService(apiKey: stored.apiKey, account: stored.account,
+                                                     baseURL: stored.baseURL, http: Self.makeHTTPClient()),
                     timeSource: SystemTimeSource(), scale: 1, demo: false)
     }
 
@@ -161,6 +179,7 @@ final class AppModel {
     func signOut() async {
         if let activeCook { await endCook(activeCook) }
         credentials.clear()
+        credentials.clearAPIKey()
         service = nil
         isDemo = false
         phase = .signedOut
