@@ -205,8 +205,12 @@ def set_age_rating(app_info_id: str):
 
 
 def set_free_everywhere(app_id: str):
-    status, _ = call("GET", f"/v1/apps/{app_id}/appPriceSchedule")
-    if status == 200 and get(f"/v1/appPriceSchedules/{app_id}/manualPrices?limit=1", "Reading prices"):
+    status, body = call("GET", f"/v1/apps/{app_id}/appPriceSchedule")
+    has_price = False
+    if status == 200 and body.get("data"):
+        status, prices = call("GET", f"/v1/appPriceSchedules/{body['data']['id']}/manualPrices?limit=1")
+        has_price = status == 200 and bool(prices.get("data"))
+    if has_price:
         print("Price already set; leaving it.")
     else:
         points = get(f"/v1/apps/{app_id}/appPricePoints?filter[territory]=USA&limit=200"
