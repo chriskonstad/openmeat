@@ -10,3 +10,5 @@ Packages/OpenMEATKit/.swiftpm/
 # Local signing / secrets
 *.local.xcconfig
 .secrets
+Config/AppStoreConnect.env
+__pycache__/

@@ -52,9 +52,14 @@ OM_BUNDLE_ID_PREFIX = com.yourname
 ```
 
 Then `just device` builds and installs on a paired iPhone (`just device <udid>` to pick one).
-`just release` archives a Release build and uploads it to App Store Connect (needs
-`APP_STORE_CONNECT_API_KEY_ID` / `APP_STORE_CONNECT_ISSUER_ID` plus the `.p8` in
-`~/.appstoreconnect/private_keys/` — never committed). Run `just` with no arguments to list everything.
+Run `just` with no arguments to list everything.
+
+To release, `just release` archives, signs, and uploads a build to App Store Connect. Then
+`just app-store-metadata`, `just app-store-screenshots`, and `just app-store-submit <build>` push
+the listing in [docs/AppStoreListing.md](docs/AppStoreListing.md) and submit it for review. They
+read an App Store Connect API key from `Config/AppStoreConnect.env` (git-ignored: `ASC_KEY_ID`,
+`ASC_ISSUER_ID`, `ASC_KEY_PATH`). The `.p8` key stays in `~/.appstoreconnect/private_keys/` and is
+never committed.
 
 ## Layout
 

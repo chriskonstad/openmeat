@@ -1,7 +1,7 @@
 # OpenMEAT shortcuts. `just` is the primary local interface; the Makefile
 # keeps the same flows for compatibility. No secrets live here — signing
 # stays in git-ignored Config/Signing.local.xcconfig, App Store upload
-# credentials come from the environment (see `just release`).
+# credentials in git-ignored Config/AppStoreConnect.env (see `just release`).
 #
 # Usage: `just` (list), `just test`, `just device`, `just release`.
 
@@ -64,8 +64,8 @@ test-ui: generate
         -destination 'platform=iOS Simulator,name={{sim}},OS={{os}}' \
         -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test -only-testing:OpenMEATUITests
 
-# Capture App Store screenshots on a 6.9" simulator into /tmp/openmeat-shots.
 # Uses demo mode (no account); skipped in normal `just test-ui` runs.
+# Capture App Store screenshots on a 6.9" simulator into docs/screenshots.
 screenshots: generate
     #!/usr/bin/env bash
     set -euo pipefail
@@ -83,7 +83,8 @@ screenshots: generate
         -scheme OpenMEAT -destination "id=${device}" -derivedDataPath build/DerivedData \
         CODE_SIGNING_ALLOWED=NO test -only-testing:OpenMEATUITests/ScreenshotTests
     xcrun simctl status_bar "${device}" clear
-    ls -la /tmp/openmeat-shots
+    cp /tmp/openmeat-shots/*.png docs/screenshots/
+    ls -la docs/screenshots
 
 # Install and launch a Debug build on the paired iPhone (needs Config/Signing.local.xcconfig).
 device *args: generate
@@ -103,42 +104,70 @@ device *args: generate
     id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "${app}/Info.plist")
     xcrun devicectl device process launch --device "${device}" "${id}"
 
+# The build number is a timestamp, so it always increases.
 # Archive a Release build for the App Store.
 archive: generate
-    xcodebuild -project OpenMEAT.xcodeproj -scheme OpenMEAT -configuration Release \
-        -destination 'generic/platform=iOS' -archivePath {{archive}} \
-        -allowProvisioningUpdates archive
-
-# Export the Release archive to an .ipa (app-store, automatic signing).
-ipa: archive
     #!/usr/bin/env bash
     set -euo pipefail
-    mkdir -p {{ipa_dir}}
-    team="$(grep -E '^DEVELOPMENT_TEAM[[:space:]]*=' Config/Signing.local.xcconfig 2>/dev/null | cut -d= -f2 | tr -d '[:space:]' || true)"
-    {
-        echo '<?xml version="1.0" encoding="UTF-8"?>'
-        echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
-        echo '<plist version="1.0"><dict>'
-        echo '  <key>method</key><string>app-store</string>'
-        echo '  <key>signingStyle</key><string>automatic</string>'
-        if [[ -n "${team:-}" ]]; then echo "  <key>teamID</key><string>${team}</string>"; fi
-        echo '  <key>uploadSymbols</key><true/>'
-        echo '</dict></plist>'
-    } > build/ExportOptions.plist
-    xcodebuild -exportArchive -archivePath {{archive}} -exportPath {{ipa_dir}} \
-        -exportOptionsPlist build/ExportOptions.plist -allowProvisioningUpdates
-
-# Archive, export, and upload to App Store Connect (TestFlight).
-# Needs: APP_STORE_CONNECT_API_KEY_ID and APP_STORE_CONNECT_ISSUER_ID in the
-# environment, plus ~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8 on this Mac.
-# The .p8 and key IDs are never committed (see .gitignore).
-release: ipa
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [[ -z "${APP_STORE_CONNECT_API_KEY_ID:-}" || -z "${APP_STORE_CONNECT_ISSUER_ID:-}" ]]; then
-        echo "Set APP_STORE_CONNECT_API_KEY_ID and APP_STORE_CONNECT_ISSUER_ID, and place the .p8 in ~/.appstoreconnect/private_keys/." >&2
-        exit 1
+    auth=()
+    if [[ -f Config/AppStoreConnect.env ]]; then
+        source Config/AppStoreConnect.env
+        auth=(-authenticationKeyPath "${ASC_KEY_PATH}" -authenticationKeyID "${ASC_KEY_ID}" -authenticationKeyIssuerID "${ASC_ISSUER_ID}")
     fi
-    ipa="$(ls -t {{ipa_dir}}/*.ipa | head -1)"
-    xcrun altool --upload-app -f "${ipa}" -t ios \
-        --apiKey "${APP_STORE_CONNECT_API_KEY_ID}" --apiIssuer "${APP_STORE_CONNECT_ISSUER_ID}"
+    build="$(date +%y%m%d%H%M)"
+    rm -rf {{archive}}
+    xcodebuild -quiet -project OpenMEAT.xcodeproj -scheme OpenMEAT -configuration Release \
+        -destination 'generic/platform=iOS' -archivePath {{archive}} \
+        -allowProvisioningUpdates "${auth[@]}" CURRENT_PROJECT_VERSION="${build}" archive
+    echo "Archived build ${build}."
+
+# Needs Config/Signing.local.xcconfig, plus Config/AppStoreConnect.env (git-ignored: ASC_KEY_ID,
+# ASC_ISSUER_ID, ASC_KEY_PATH to the .p8) or an Apple ID signed in to Xcode.
+# Archive, sign and upload to App Store Connect (`just release export` keeps a local .ipa instead).
+release destination="upload": archive
+    #!/usr/bin/env bash
+    set -euo pipefail
+    team="$(sed -n 's/^DEVELOPMENT_TEAM *= *//p' Config/Signing.local.xcconfig 2>/dev/null | tr -d '[:space:]')"
+    [[ -n "${team}" ]] || { echo "Set DEVELOPMENT_TEAM in Config/Signing.local.xcconfig" >&2; exit 1; }
+    auth=()
+    if [[ -f Config/AppStoreConnect.env ]]; then
+        source Config/AppStoreConnect.env
+        auth=(-authenticationKeyPath "${ASC_KEY_PATH}" -authenticationKeyID "${ASC_KEY_ID}" -authenticationKeyIssuerID "${ASC_ISSUER_ID}")
+    fi
+    build="$(/usr/libexec/PlistBuddy -c 'Print ApplicationProperties:CFBundleVersion' {{archive}}/Info.plist)"
+    cat > build/ExportOptions.plist <<PLIST
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0"><dict>
+        <key>method</key><string>app-store-connect</string>
+        <key>destination</key><string>{{destination}}</string>
+        <key>teamID</key><string>${team}</string>
+        <key>signingStyle</key><string>automatic</string>
+        <key>uploadSymbols</key><true/>
+        <key>manageAppVersionAndBuildNumber</key><false/>
+    </dict></plist>
+    PLIST
+    rm -rf {{ipa_dir}}
+    xcodebuild -quiet -exportArchive -archivePath {{archive}} -exportPath {{ipa_dir}} \
+        -exportOptionsPlist build/ExportOptions.plist -allowProvisioningUpdates "${auth[@]}"
+    if [[ "{{destination}}" == "upload" ]]; then
+        echo "Uploaded build ${build}. Once App Store Connect processes it (5–15 min): just app-store-submit ${build}"
+    else
+        echo "Exported build ${build} to {{ipa_dir}}."
+    fi
+
+# Show the App Store Connect app, its versions, and recent builds.
+app-store-status:
+    python3 scripts/app_store.py status
+
+# Push docs/AppStoreListing.md, the age rating, price (free) and availability to App Store Connect.
+app-store-metadata:
+    python3 scripts/app_store.py metadata
+
+# Upload docs/screenshots/*.png as the App Store screenshots (6.9" iPhone).
+app-store-screenshots:
+    python3 scripts/app_store.py screenshots
+
+# Attach an uploaded build to the version in project.yml and submit it for App Review.
+app-store-submit build:
+    python3 scripts/app_store.py submit {{build}}

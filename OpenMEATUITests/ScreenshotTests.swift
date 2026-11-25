@@ -16,6 +16,8 @@ final class ScreenshotTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: "/tmp/openmeat-shots-enabled") else {
             throw XCTSkip("Screenshot run only (run `just screenshots`).")
         }
+        // A Settings app left in front makes iOS show a "◀ Settings" back link in the status bar.
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").terminate()
         app = XCUIApplication()
         shotDir = URL(fileURLWithPath: "/tmp/openmeat-shots")
         try? FileManager.default.createDirectory(at: shotDir, withIntermediateDirectories: true)
@@ -41,6 +43,22 @@ final class ScreenshotTests: XCTestCase {
     private func wait(for element: XCUIElement, _ predicate: String, timeout: TimeInterval = 10) {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate), object: element)
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: timeout), .completed)
+    }
+
+    /// Lets the simulated cook run for `seconds` of real time so the graph has a curve.
+    private func letCook(_ seconds: TimeInterval) {
+        _ = XCTWaiter().wait(for: [XCTestExpectation(description: "cooking")], timeout: seconds)
+    }
+
+    /// Opens the probe's target picker, accepts its default (165 °F) and waits for the ETA.
+    private func setTarget(_ key: String) {
+        let button = app.buttons[AccessibilityID.Live.targetButton(key)]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        let save = app.buttons[AccessibilityID.Target.save]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+        wait(for: element(AccessibilityID.Live.eta(key)), "label BEGINSWITH '~'", timeout: 30)
     }
 
     private func startCook(title: String = "Sunday chicken") {
@@ -74,6 +92,8 @@ final class ScreenshotTests: XCTestCase {
     func testLiveCookShot() throws {
         launchDemo()
         startCook()
+        setTarget(tipKey)
+        letCook(10) // ~35 simulated minutes in at 120×: about half an hour short of 165 °F
         try shot("live-cook")
     }
 
@@ -85,6 +105,7 @@ final class ScreenshotTests: XCTestCase {
         wait(for: start, "isEnabled == true", timeout: 20)
         start.tap()
         XCTAssertTrue(element(AccessibilityID.Live.probeCard(brisket)).waitForExistence(timeout: 10))
+        letCook(15) // let the pit ramp toward 250 °F so the graph isn't flat
         let sensorsButton = app.buttons[AccessibilityID.Live.showSensors(brisket)]
         XCTAssertTrue(sensorsButton.waitForExistence(timeout: 10))
         sensorsButton.tap()
@@ -98,14 +119,23 @@ final class ScreenshotTests: XCTestCase {
     func testNotesShot() throws {
         launchDemo()
         startCook()
+        setTarget(tipKey)
+        letCook(4)
+        app.buttons[AccessibilityID.Notes.quick("Spritzed")].tap()
+        letCook(6)
         app.buttons[AccessibilityID.Notes.quick("Wrapped")].tap()
         XCTAssertTrue(element(AccessibilityID.Notes.list).staticTexts["Wrapped"].waitForExistence(timeout: 5))
+        letCook(2)
         try shot("notes")
     }
 
     func testHistoryShot() throws {
         launchDemo()
         startCook(title: "Sunday chicken")
+        setTarget(tipKey)
+        letCook(10)
+        app.buttons[AccessibilityID.Notes.quick("Spritzed")].tap()
+        letCook(14)
         app.buttons[AccessibilityID.Live.endCook].tap()
         let alert = app.alerts["End this cook?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))

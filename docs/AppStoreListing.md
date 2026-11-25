@@ -1,97 +1,169 @@
-# OpenMEAT — App Store listing (v1.0, first release)
+# OpenMEAT: App Store listing
 
-Fill the bracketed placeholders in App Store Connect, then upload with `just release`.
-`just release` needs `APP_STORE_CONNECT_API_KEY_ID` / `APP_STORE_CONNECT_ISSUER_ID` plus the
-`.p8` in `~/.appstoreconnect/private_keys/` — none of which are committed.
+This file is the source of truth for the App Store listing. `scripts/app_store.py metadata`
+pushes every fenced block below to App Store Connect, so edit here, not in the web UI.
+The script finds each value by its `###` heading, so keep those headings as they are.
 
-## App Information
+Release flow (see `just --list`):
 
-| Field | Value |
-| --- | --- |
-| Name | OpenMEAT (verify availability in App Store Connect) |
-| Subtitle | RFX cook companion with ETA |
-| Bundle ID | `org.openmeat.OpenMEAT` |
-| SKU | `openmeat-ios-001` (any unique string; never shown to users) |
-| Primary category | Food & Drink |
-| Secondary category | Utilities |
-| Content rights | Contains no third-party content requiring documented rights |
-| Age rating | 4+ (all rating questions answered “No” — see below) |
-| Copyright | 2026 OpenMEAT contributors |
+1. `just release` archives, signs, and uploads a build. The build number is a timestamp.
+2. `just app-store-metadata` pushes this listing, the age rating, price (free) and availability.
+3. `just app-store-screenshots` uploads `docs/screenshots/` (6.9" iPhone, 1320×2868).
+4. `just app-store-submit <build>` attaches the build and submits it for review. The version
+   goes live automatically once Apple approves it.
 
-## Version 1.0 — What's New
+Credentials come from `Config/AppStoreConnect.env` (git-ignored: `ASC_KEY_ID`, `ASC_ISSUER_ID`,
+`ASC_KEY_PATH`) or the same names in the environment. The `.p8` key stays in
+`~/.appstoreconnect/private_keys/` and is never committed.
 
-Initial release: live RFX graphs with time-to-target estimates, notes, cook history, Live Activities, and almost-done alerts.
+## One-time setup in the App Store Connect website
 
-## Promotional text (170 chars, editable anytime without a new version)
+The App Store Connect API can't do these steps, so they're done once in the website:
 
-Live graphs, honest done-time estimates, and notes for your ThermoWorks RFX cooks. Unofficial, open-source companion.
+- **Create the app** (Apps → + → New App): platform iOS, name `OpenMEAT`, primary language
+  English (U.S.), bundle ID `org.openmeat.OpenMEAT`, SKU `openmeat-ios-001`, full access.
+- **App Privacy** → Get Started → "No, we do not collect data from this app" → Publish.
+- **App Review Information**: contact name, phone, and email (the script fills in the notes).
 
-## Description
+## App information
 
-OpenMEAT is an open-source companion for cooking with ThermoWorks RFX probes. Set a target in two taps, watch every probe and the pit on a live interactive graph, and get an honest estimate of when dinner will be done.
+### Name
 
-- Live, interactive graph: every probe and the pit, pinch to zoom, drag to pan, touch-and-hold for exact readings.
-- Time to target: a physics-based estimate with stall detection, plus a count-up “since target” once it’s done.
-- “Almost done” alerts (default 5 minutes before, adjustable) and “target reached” notifications.
-- Live Activity and Dynamic Island with temperature, elapsed time, ETA countdown, and last update.
-- Notes with one-tap quick notes (“Wrapped”, “Spritzed”), shown as markers on the graph.
-- History of every cook with its graph, notes, and CSV export.
-- Batteries and connection for the gateway and every probe, before and during the cook.
-- Demo mode with simulated probes — try everything with no account.
+```
+OpenMEAT
+```
 
-Connect with a read-only ThermoWorks Integrations API key (free; created in ThermoWorks Cloud → Account → Integrations). Pairing and probe setup stay in the official ThermoWorks app.
+### Subtitle
 
-**Not the official ThermoWorks app.** Unofficial and not affiliated with or endorsed by ThermoWorks. Pairing and probe setup stay in the official ThermoWorks app. OpenMEAT is MIT-licensed; source at https://github.com/chriskonstad/openmeat.
+```
+Live BBQ graphs & done times
+```
 
-## Keywords (67/100 characters)
+### Primary category
 
-bbq,smoker,thermometer,probe,grill,brisket,rfx,pit,meat,temperature
+```
+FOOD_AND_DRINK
+```
 
-## URLs
+### Secondary category
 
-| Field | Value |
-| --- | --- |
-| Support URL | https://github.com/chriskonstad/openmeat |
-| Marketing URL | https://github.com/chriskonstad/openmeat |
-| Privacy Policy URL | https://github.com/chriskonstad/openmeat/blob/main/docs/PRIVACY.md (see `docs/PRIVACY.md`) |
+```
+UTILITIES
+```
 
-## Screenshots (still needed at full size)
+### Privacy policy URL
 
-The six concepts in `docs/screenshots/` (live cook, sensors, new cook, note detail,
-Dynamic Island, history) are only 460×1000 — recapture them from the simulator at required sizes:
+```
+https://github.com/chriskonstad/openmeat/blob/main/docs/PRIVACY.md
+```
 
-| Slot | Size |
-| --- | --- |
-| iPhone 6.9" display | 1290×2796 or 1320×2868 |
-| iPhone 6.5" display | 1242×2688 or 1284×2778 |
-| iPad 13" display (optional, app runs on iPad) | 2048×2732 or 2064×2752 |
+### Copyright
 
-Captured at 1320×2868 via `just screenshots` from `OpenMEATUITests/ScreenshotTests.swift`
-(login, new cook, live cook, all sensors, notes, history — all in `docs/screenshots/`).
-The Dynamic Island shot needs a real-device capture during a live cook; upload the six
-simulator shots first and add it later. App preview video: none for v1.
+```
+2026 OpenMEAT contributors
+```
 
-## Age rating questionnaire (all “No” → 4+)
+Content rights: the app shows the user's own probe readings from ThermoWorks Cloud, fetched
+with the user's own read-only key through ThermoWorks' official, public Integrations API.
+The script declares that it accesses third-party content and that it has the rights to.
 
-No cartoon/fantasy violence, realistic violence, sexual content, nudity, language, horror, gambling,
-alcohol/tobacco/drugs, contests, messaging with strangers, user-generated content, data collection
-beyond the privacy policy, or health claims. No account creation; no ads; no in-app purchases.
+Age rating: 4+. The script answers every age-rating question "None" or "No": there's no
+violence, mature content, gambling, web browsing, messaging, user-generated content, ads,
+or health or medical content.
+
+Price: free, in every territory. No in-app purchases.
+
+## Version 1.0
+
+### Promotional text
+
+```
+Know when it'll be done. Live graphs, a stall-aware done-time estimate, alerts and notes for your ThermoWorks RFX probes. Free and open source, with no ads.
+```
+
+### Keywords
+
+```
+smoker,thermometer,probe,grill,brisket,pit,temperature,barbecue,meat,cooking,timer,alarm,ribs,stall
+```
+
+### Description
+
+```
+OpenMEAT turns your ThermoWorks RFX probes into a cook dashboard: a live graph of every probe and the pit, an honest estimate of when it'll be done, alerts before it's ready, and notes you can look back on.
+
+REQUIRES THERMOWORKS RFX
+OpenMEAT reads your probes from ThermoWorks Cloud with a free, read-only Integrations API key that you create in ThermoWorks Cloud (Account → Integrations). It doesn't pair or set up probes; keep using the official ThermoWorks app for that. No hardware yet? Tap "Try demo mode" to explore with simulated probes.
+
+KNOW WHEN IT'LL BE DONE
+• Set a target in two taps, with a wheel or presets for beef, pork, poultry and fish.
+• A time-to-target estimate based on how meat actually heats, which learns from your cook and recognizes the stall.
+• Once it reaches temperature, a "since target" timer counts up so you know how long it's been.
+
+A GRAPH YOU CAN READ
+• Every probe and the pit on one live chart.
+• Pinch to zoom, drag to pan, and touch and hold for exact readings.
+• Clock or elapsed time, target lines, and your notes as markers.
+
+ON YOUR LOCK SCREEN
+• A Live Activity and Dynamic Island with temperature, elapsed time, an ETA countdown, and when it last updated.
+• An "almost done" alert (5 minutes ahead by default, adjustable) and a "target reached" alert.
+
+BUILT FOR RFX
+• Each RFX MEAT probe shows its core temperature, the coldest of its four sensors, with all four one tap away.
+• Gateway and probe batteries and connection, with a warning before you start a long cook on a low battery.
+• Wired Pro-Series sensors on the gateway work as pit probes.
+
+NOTES AND HISTORY
+• One-tap quick notes like "Wrapped", "Spritzed" and "Added wood", or write your own.
+• Every cook is saved with its graph and notes. Export any cook as CSV.
+
+PRIVATE AND OPEN SOURCE
+No account to create, no ads, no tracking, no analytics. Your API key stays in the iOS Keychain and your cooks stay on your iPhone. OpenMEAT is free and MIT-licensed: github.com/chriskonstad/openmeat
+
+OpenMEAT is an unofficial app. It is not made by, affiliated with, or endorsed by ThermoWorks. ThermoWorks and RFX are trademarks of their owner.
+```
+
+### Support URL
+
+```
+https://github.com/chriskonstad/openmeat/issues
+```
+
+### Marketing URL
+
+```
+https://github.com/chriskonstad/openmeat
+```
+
+### Review notes
+
+```
+No sign-in is needed to review. On the first screen, tap "Try demo mode (simulated probes)". It runs a full simulated cook at 30x speed: an RFX gateway with a wired pit sensor and two wireless probes, one with a low battery.
+
+To see everything: tap Start, tap a probe's "Set target" chip and then Set to see the done-time estimate, tap a quick note such as "Wrapped", then tap End to save the cook to History. Live Activities and alerts work in demo mode too.
+
+With real hardware, OpenMEAT reads the user's own probe data through ThermoWorks' official, public, read-only Integrations API (https://cloud.thermoworks.com/api/docs/), using an API key that each user creates in their own ThermoWorks Cloud account. Probe pairing and setup happen in the official ThermoWorks app and are intentionally out of scope. The app is clearly labeled as unofficial on its first screen and in its description.
+
+OpenMEAT has no server, no account system, no ads, no analytics, and no in-app purchases. Source code: https://github.com/chriskonstad/openmeat
+```
+
+## Screenshots
+
+`just screenshots` captures these into `docs/screenshots/` in demo mode on an iPhone 17 Pro Max
+simulator (1320×2868, the 6.9" size, which App Store Connect scales down for smaller iPhones).
+`just app-store-screenshots` uploads them in this order:
+
+1. `live-cook.png`: a cook with a target and ETA counting down
+2. `notes.png`: notes as markers on the graph
+3. `sensors.png`: all four sensors of an RFX MEAT probe
+4. `new-cook.png`: gateway and probe batteries and connection before a cook
+5. `history.png`: a finished cook in History
+6. `login.png`: connecting with an Integrations API key, labeled unofficial
+
+No iPad screenshots are needed: the app is iPhone-only. No app preview video for 1.0.
 
 ## Export compliance
 
-`ITSAppUsesNonExemptEncryption = false` is already in `OpenMEAT/Info.plist` (HTTPS only) —
-no annual self-classification report needed, and no export prompt on upload.
-
-## App Review notes (paste into the review notes field)
-
-> No login needed to review: tap “Try demo mode (simulated probes)” on the launch screen for a
-> full simulated cook. Connecting real hardware needs a free read-only ThermoWorks Integrations
-> API key (ThermoWorks Cloud → Account → Integrations); probe pairing and configuration are
-> done in the official ThermoWorks app and are intentionally out of scope.
-> Contact: https://github.com/chriskonstad/openmeat
-
-## Release plan
-
-1. Create the app record in App Store Connect (name “OpenMEAT”, bundle ID above).
-2. `just release` uploads this build to TestFlight.
-3. Internal testing → external TestFlight group → phased release (or manual release) for 1.0.
+`ITSAppUsesNonExemptEncryption = false` is set in `project.yml` (HTTPS only), so uploads skip
+the export-compliance questions.
