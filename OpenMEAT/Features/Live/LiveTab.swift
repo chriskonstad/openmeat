@@ -249,7 +249,7 @@ private struct WirelessProbeRow: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(AccessibilityID.StartCook.showSensors(key))
                 if core.showsSensors {
-                    SensorValues(sensors: sensors, values: values, unit: settings.unit)
+                    SensorValues(key: core.key, sensors: sensors, values: values, unit: settings.unit)
                 }
             }
         }
@@ -259,6 +259,7 @@ private struct WirelessProbeRow: View {
 
 /// Compact list of a probe's sensor readings ("1 87.5°  2 86.9° …"), coldest highlighted.
 struct SensorValues: View {
+    let key: ChannelKey
     let sensors: [CookProbe]
     let values: [ChannelKey: Temperature]
     let unit: TemperatureUnit
@@ -276,6 +277,7 @@ struct SensorValues: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(AccessibilityID.Live.sensorValues(key.description))
     }
 }
 

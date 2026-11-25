@@ -208,7 +208,7 @@ struct ProbeCardView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(AccessibilityID.Live.showSensors(key))
                 if probe.showsSensors {
-                    SensorValues(sensors: sensors,
+                    SensorValues(key: probe.key, sensors: sensors,
                                  values: Dictionary(uniqueKeysWithValues: sensors.compactMap { s in
                                      snapshot.cook.latestSample(s.key).map { (s.key, $0.temperature) } }),
                                  unit: unit)

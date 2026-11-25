@@ -14,7 +14,11 @@ struct LoginView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("OpenMEAT").font(.largeTitle.bold())
-                        Text("Connect with a ThermoWorks Integrations API key to see your RFX probes.")
+                        Text("UNOFFICIAL COMPANION APP")
+                            .font(.caption.bold())
+                            .foregroundStyle(.orange)
+                            .accessibilityIdentifier("login.unofficial")
+                        Text("Connect with a ThermoWorks Integrations API key to see your RFX probes. OpenMEAT is not made by, affiliated with, or endorsed by ThermoWorks.")
                             .foregroundStyle(.secondary)
                     }
                     .listRowBackground(Color.clear)

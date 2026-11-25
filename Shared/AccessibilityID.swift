@@ -35,6 +35,7 @@ enum AccessibilityID {
         static let lastUpdated = "live.lastUpdated"
         static let batteryWarning = "live.batteryWarning"
         static func showSensors(_ key: String) -> String { "live.probe.\(key).showSensors" }
+        static func sensorValues(_ key: String) -> String { "live.probe.\(key).sensors" }
         static let noteDetail = "live.chart.noteDetail"
         static let chartAxisMode = "live.chart.axisMode"
         static func readoutValue(_ key: String) -> String { "live.chart.readout.\(key)" }

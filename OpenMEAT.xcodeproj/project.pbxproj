@@ -26,6 +26,7 @@
 		741D40EBAD1DBFB0E587D209 /* NotificationSchedulerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4BA36A048DCA29A6BEF646A /* NotificationSchedulerTests.swift */; };
 		78FAF03683856C38071C4D8E /* ChartSeriesBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6248792E173CD8D8B13D49ED /* ChartSeriesBuilder.swift */; };
 		7D2DCB403AB734C273A8923B /* CookSession in Frameworks */ = {isa = PBXBuildFile; productRef = 986CE46C8D00ED8595E10A5E /* CookSession */; };
+		83F3A16D1D816ACB3EEB67A8 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2DEFD92435F37ECF1EB1B43 /* ScreenshotTests.swift */; };
 		9195D61AAC5FC63BD6D74EA0 /* AccessibilityID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D670848E6D138C020844EFE /* AccessibilityID.swift */; };
 		929621DF2EBBD4223AEA7E75 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ACCD253D113C31F3D5E4C0FD /* SwiftUI.framework */; };
 		9412EFA096F9AEA12EED6FA8 /* OpenMEATWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B13916380E7E5D18693BE615 /* OpenMEATWidgetsBundle.swift */; };
@@ -131,6 +132,7 @@
 		D4095B87D057425FCF66A216 /* OpenMEATWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = OpenMEATWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D5BA8DDA0DE3E6AC74C301A7 /* PreferencesAndResumeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesAndResumeTests.swift; sourceTree = "<group>"; };
 		DA163B040E664F2597AE3CEE /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		E2DEFD92435F37ECF1EB1B43 /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
 		E756487BA5669E41C9DAE9D4 /* ChannelPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelPreferences.swift; sourceTree = "<group>"; };
 		E9DE1F86B4B8B91276D41E58 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		F1C7218E2217FCB95EFCEDD6 /* CredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStore.swift; sourceTree = "<group>"; };
@@ -168,6 +170,7 @@
 			isa = PBXGroup;
 			children = (
 				39F9256AC369D4647C4757BF /* OpenMEATUITests.swift */,
+				E2DEFD92435F37ECF1EB1B43 /* ScreenshotTests.swift */,
 			);
 			path = OpenMEATUITests;
 			sourceTree = "<group>";
@@ -552,6 +555,7 @@
 			files = (
 				20ADEF6EBACA534A7EE28DED /* AccessibilityID.swift in Sources */,
 				BBAF94F480C2BC7232C7454B /* OpenMEATUITests.swift in Sources */,
+				83F3A16D1D816ACB3EEB67A8 /* ScreenshotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

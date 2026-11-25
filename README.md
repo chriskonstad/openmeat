@@ -14,7 +14,7 @@ probe setup and configuration stay in the official ThermoWorks app.
 </p>
 <p align="center">
   <img src="docs/screenshots/notes.png" width="230" alt="Graph with note markers; tapping one shows the note">
-  <img src="docs/screenshots/dynamic-island.png" width="230" alt="Live Activity in the Dynamic Island: temperature, target, elapsed time and ETA countdown">
+  <img src="docs/screenshots/login.png" width="230" alt="Connect with a ThermoWorks Integrations API key, marked as an unofficial companion app">
   <img src="docs/screenshots/history.png" width="230" alt="A finished cook in History with its full graph and notes">
 </p>
 

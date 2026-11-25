@@ -64,6 +64,27 @@ test-ui: generate
         -destination 'platform=iOS Simulator,name={{sim}},OS={{os}}' \
         -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO test -only-testing:OpenMEATUITests
 
+# Capture App Store screenshots on a 6.9" simulator into /tmp/openmeat-shots.
+# Uses demo mode (no account); skipped in normal `just test-ui` runs.
+screenshots: generate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    device="$(xcrun simctl list devices available 2>/dev/null | grep 'iPhone 17 Pro Max' | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')"
+    if [[ -z "${device:-}" ]]; then echo "No iPhone 17 Pro Max simulator found." >&2; exit 1; fi
+    xcrun simctl boot "${device}" 2>/dev/null || true
+    xcrun simctl status_bar "${device}" override --time "9:41" --dataNetwork wifi \
+        --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
+        --batteryState charged --batteryLevel 100
+    rm -rf /tmp/openmeat-shots /tmp/openmeat-shots-enabled
+    mkdir -p /tmp/openmeat-shots
+    touch /tmp/openmeat-shots-enabled
+    trap 'rm -f /tmp/openmeat-shots-enabled' EXIT
+    xcodebuild -project OpenMEAT.xcodeproj \
+        -scheme OpenMEAT -destination "id=${device}" -derivedDataPath build/DerivedData \
+        CODE_SIGNING_ALLOWED=NO test -only-testing:OpenMEATUITests/ScreenshotTests
+    xcrun simctl status_bar "${device}" clear
+    ls -la /tmp/openmeat-shots
+
 # Install and launch a Debug build on the paired iPhone (needs Config/Signing.local.xcconfig).
 device *args: generate
     #!/usr/bin/env bash
