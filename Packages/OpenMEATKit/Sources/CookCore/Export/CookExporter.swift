@@ -1,19 +1,31 @@
 import Foundation
 
 public enum CookExporter {
-    /// Long-format CSV: `timestamp,elapsed_s,probe,role,temp_<unit>` plus `note` rows.
+    /// Long-format CSV: `timestamp,elapsed_s,probe,role,temp_<unit>,note` plus `note` rows, then
+    /// the done-time prediction made at that reading for internal probes with a target:
+    /// `target_<unit>,eta_state,eta,predicted_remaining_s`.
     public static func csv(_ cook: Cook, unit: TemperatureUnit) -> String {
         let iso = Date.ISO8601FormatStyle()
-        var rows = ["timestamp,elapsed_s,probe,role,temp_\(unit.rawValue),note"]
+        let u = unit.rawValue
+        var rows = ["timestamp,elapsed_s,probe,role,temp_\(u),note,target_\(u),eta_state,eta,predicted_remaining_s"]
         var events: [(Date, String)] = []
         for probe in cook.probes {
+            let predictions: [Date: PredictionSample] = probe.role == .internal
+                ? Dictionary(cook.effectivePredictions(for: probe.key).map { ($0.time, $0) }, uniquingKeysWith: { _, last in last })
+                : [:]
             for sample in cook.series[probe.key] ?? [] {
                 let value = formatTemp(sample.temperature, unit: unit)
-                events.append((sample.time, "\(escape(probe.label)),\(probe.role.rawValue),\(value),"))
+                var prediction = ",,,"
+                if let p = predictions[sample.time] {
+                    let eta = p.eta.map { $0.formatted(iso) } ?? ""
+                    let remaining = p.eta.map { String(Int(max(0, $0.timeIntervalSince(p.time)).rounded())) } ?? ""
+                    prediction = "\(formatTemp(p.targetTemperature, unit: unit)),\(p.state.rawValue),\(eta),\(remaining)"
+                }
+                events.append((sample.time, "\(escape(probe.label)),\(probe.role.rawValue),\(value),,\(prediction)"))
             }
         }
         for note in cook.notes {
-            events.append((note.time, ",,,\(escape(note.text))"))
+            events.append((note.time, ",,,\(escape(note.text)),,,,"))
         }
         for (time, rest) in events.sorted(by: { $0.0 < $1.0 }) {
             let elapsed = Int(time.timeIntervalSince(cook.startedAt))

@@ -95,4 +95,46 @@ struct PredictionAnalysisTests {
         let estimatingRows = lines.dropFirst().filter { $0.contains(",estimating,") }
         #expect(!estimatingRows.isEmpty)
     }
+
+    @Test func horizonErrorsBucketBiasAndMAEByTimeToFinish() throws {
+        let target = Temperature(fahrenheit: 203).celsius
+        let actual = t0.addingTimeInterval(3 * 3600)
+        func p(_ before: TimeInterval, error: TimeInterval, state: EstimateState = .estimating) -> PredictionSample {
+            PredictionSample(time: actual.addingTimeInterval(-before), targetCelsius: target, probeCelsius: 70,
+                             state: state, eta: state == .estimating ? actual.addingTimeInterval(error) : nil)
+        }
+        let samples = [
+            p(2 * 3600, error: -1800),            // 2h out: 30m early
+            p(2 * 3600 - 300, error: -1200),      // still in the 2h bucket (±30m)
+            p(3600, error: 600),                  // 1h out: 10m late
+            p(3500, error: 0, state: .stalled),   // ignored
+            p(15 * 60, error: -60),               // 15m out: 1m early
+        ]
+        let curve = PredictionAnalysis.errorCurve(of: samples, actualReachedAt: actual)
+        #expect(curve.count == 4)
+        #expect(curve.first?.actualRemainingSeconds == TimeInterval(7200))
+
+        let horizons = PredictionAnalysis.horizonErrors(of: samples, actualReachedAt: actual)
+        let twoHour = try #require(horizons.first { $0.horizonSeconds == 2 * 3600 })
+        #expect(twoHour.count == 2)
+        #expect(twoHour.biasSeconds == -1500)
+        #expect(twoHour.maeSeconds == 1500)
+        let oneHour = try #require(horizons.first { $0.horizonSeconds == 3600 })
+        #expect(oneHour.biasSeconds == 600)
+        #expect(horizons.contains { $0.horizonSeconds == 4 * 3600 } == false)
+
+        let accuracy = PredictionAnalysis.accuracy(of: samples, actualReachedAt: actual)
+        #expect(accuracy.biasSeconds == (-1800 - 1200 + 600 - 60) / 4.0)
+    }
+
+    @Test func aggregateWeightsEachProbeCookEqually() {
+        let a = [HorizonError(horizonSeconds: 3600, count: 50, biasSeconds: 600, maeSeconds: 600)]
+        let b = [HorizonError(horizonSeconds: 3600, count: 2, biasSeconds: -200, maeSeconds: 200),
+                 HorizonError(horizonSeconds: 900, count: 3, biasSeconds: 60, maeSeconds: 60)]
+        let agg = PredictionAnalysis.aggregateHorizonErrors([a, b])
+        #expect(agg.map(\.horizonSeconds) == [3600, 900])
+        #expect(agg[0].count == 2)
+        #expect(agg[0].biasSeconds == 200)
+        #expect(agg[0].maeSeconds == 400)
+    }
 }

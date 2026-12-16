@@ -79,6 +79,7 @@ enum AccessibilityID {
         static func row(_ id: String) -> String { "history.row.\(id)" }
         static let detailChart = "history.detail.chart"
         static let accuracySummary = "history.detail.accuracy"
+        static let accuracyScoreboard = "history.accuracyScoreboard"
         static let export = "history.detail.export"
         static let exportDataset = "history.exportDataset"
     }

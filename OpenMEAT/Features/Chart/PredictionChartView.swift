@@ -399,15 +399,25 @@ struct PredictionAccuracySection: View {
     let cook: Cook
     let unit: TemperatureUnit
 
-    private var rows: [(probe: CookProbe, accuracy: PredictionAccuracy)] {
+    private struct Row {
+        var probe: CookProbe
+        var accuracy: PredictionAccuracy
+        var curve: [PredictionErrorPoint]
+        var horizons: [HorizonError]
+    }
+
+    private var rows: [Row] {
         cook.probes
             .filter { $0.role == .internal }
             .compactMap { probe in
                 let samples = cook.effectivePredictions(for: probe.key)
                 guard !samples.isEmpty else { return nil }
-                let accuracy = PredictionAnalysis.accuracy(of: samples, actualReachedAt: cook.targetReachedAt(probe.key))
+                let reached = cook.targetReachedAt(probe.key)
+                let accuracy = PredictionAnalysis.accuracy(of: samples, actualReachedAt: reached)
                 guard accuracy.estimateCount > 0 || accuracy.stallDurationSeconds > 0 else { return nil }
-                return (probe, accuracy)
+                let curve = reached.map { PredictionAnalysis.errorCurve(of: samples, actualReachedAt: $0) } ?? []
+                let horizons = reached.map { PredictionAnalysis.horizonErrors(of: samples, actualReachedAt: $0) } ?? []
+                return Row(probe: probe, accuracy: accuracy, curve: curve, horizons: horizons)
             }
     }
 
@@ -416,7 +426,7 @@ struct PredictionAccuracySection: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Estimator Accuracy").font(.headline)
                 ForEach(rows, id: \.probe.key) { item in
-                    card(probe: item.probe, accuracy: item.accuracy)
+                    card(item)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -424,8 +434,10 @@ struct PredictionAccuracySection: View {
         }
     }
 
-    private func card(probe: CookProbe, accuracy: PredictionAccuracy) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func card(_ row: Row) -> some View {
+        let probe = row.probe
+        let accuracy = row.accuracy
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 ProbeSwatch(colorIndex: probe.colorIndex, role: probe.role)
                 Text(probe.label).font(.subheadline.weight(.semibold))
@@ -452,6 +464,9 @@ struct PredictionAccuracySection: View {
                 if let overall = accuracy.overallMAESeconds {
                     metric("Avg error", "±\(Formatting.duration(overall))")
                 }
+                if let bias = accuracy.biasSeconds {
+                    metric("Bias", Formatting.predictionError(bias))
+                }
                 if let secondHalf = accuracy.secondHalfMAESeconds {
                     metric("2nd-half MAE", "±\(Formatting.duration(secondHalf))")
                 }
@@ -463,6 +478,13 @@ struct PredictionAccuracySection: View {
                 }
                 metric("Predictions", "\(accuracy.estimateCount)")
             }
+            if !row.horizons.isEmpty {
+                HorizonErrorStrip(horizons: row.horizons)
+            }
+            if row.curve.count >= 2 {
+                PredictionErrorChart(curve: row.curve, colorIndex: probe.colorIndex)
+                    .frame(height: 150)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -473,6 +495,101 @@ struct PredictionAccuracySection: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption2).foregroundStyle(.secondary)
             Text(value).font(.caption.monospacedDigit().weight(.semibold))
+        }
+    }
+}
+
+
+/// Signed ETA error (y) against how long before the real finish each prediction was made (x).
+/// The ideal estimator hugs the zero line and converges toward it as the finish approaches.
+struct PredictionErrorChart: View {
+    let curve: [PredictionErrorPoint]
+    let colorIndex: Int
+
+    var body: some View {
+        let color = ProbePalette.color(colorIndex)
+        let points = Self.thinned(curve, maxPoints: 300)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("ETA error vs. time to finish")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Chart {
+                RuleMark(y: .value("On time", 0))
+                    .foregroundStyle(.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+                    AreaMark(
+                        x: .value("Before finish", -point.actualRemainingSeconds / 60),
+                        yStart: .value("Zero", 0),
+                        yEnd: .value("Error", point.errorSeconds / 60)
+                    )
+                    .foregroundStyle(color.opacity(0.15))
+                    LineMark(
+                        x: .value("Before finish", -point.actualRemainingSeconds / 60),
+                        y: .value("Error", point.errorSeconds / 60)
+                    )
+                    .foregroundStyle(color)
+                    .interpolationMethod(.monotone)
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let minutes = value.as(Double.self) {
+                            Text(minutes >= 0 ? "done" : "-\(Formatting.duration(-minutes * 60))")
+                        }
+                    }
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let minutes = value.as(Double.self) {
+                            Text(minutes == 0 ? "0" : "\(minutes > 0 ? "+" : "-")\(Formatting.duration(abs(minutes) * 60))")
+                        }
+                    }
+                }
+            }
+            Text("Above zero = predicted too late · below = too early")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("ETA error chart")
+    }
+
+    /// Even stride decimation keeping the final point (the error right before the finish).
+    static func thinned(_ curve: [PredictionErrorPoint], maxPoints: Int) -> [PredictionErrorPoint] {
+        guard curve.count > maxPoints, maxPoints >= 2 else { return curve }
+        let step = Double(curve.count - 1) / Double(maxPoints - 1)
+        return (0..<maxPoints).map { curve[Int((Double($0) * step).rounded())] }
+    }
+}
+
+/// "How wrong were we at 2h / 1h / 30m / 15m out" chips.
+struct HorizonErrorStrip: View {
+    let horizons: [HorizonError]
+    var showsCount = false
+
+    var body: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(horizons) { h in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(Formatting.duration(h.horizonSeconds)) out\(showsCount ? " · \(h.count)" : "")")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text("±\(Formatting.duration(h.maeSeconds))")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                    Text(Formatting.predictionError(h.biasSeconds))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(.background.tertiary, in: RoundedRectangle(cornerRadius: 8))
+            }
         }
     }
 }

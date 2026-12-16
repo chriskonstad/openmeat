@@ -64,10 +64,11 @@ struct ExportTests {
 
     @Test func csvIsTimeOrderedWithEscapedFields() {
         let lines = CookExporter.csv(sampleCook(start: t0), unit: .fahrenheit).split(separator: "\n").map(String.init)
-        #expect(lines[0] == "timestamp,elapsed_s,probe,role,temp_F,note")
+        #expect(lines[0] == "timestamp,elapsed_s,probe,role,temp_F,note,target_F,eta_state,eta,predicted_remaining_s")
         #expect(lines.count == 4)
-        #expect(lines[1].hasSuffix(",0,\"Brisket, flat\",internal,39.2,"))
-        #expect(lines[2].hasSuffix(",10,,,,\"Wrapped \"\"tight\"\"\""))
+        // Internal probe with a target: the prediction made at that reading rides along.
+        #expect(lines[1].hasSuffix(",0,\"Brisket, flat\",internal,39.2,,203.0,warmingUp,,"))
+        #expect(lines[2].hasSuffix(",10,,,,\"Wrapped \"\"tight\"\"\",,,,"))
         #expect(lines[3].contains(",15,"))
     }
 

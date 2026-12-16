@@ -1,5 +1,6 @@
 import CookCore
 import Foundation
+import os
 import ThermoWorksCloud
 
 /// Everything the UI, Live Activity and notification layers need at a point in time.
@@ -336,16 +337,15 @@ public actor LiveCookSession {
             estimators[key, default: makeEstimator()].ingest(input)
             if let target = probe.target, let estimator = estimators[key] {
                 let estimate = estimator.estimate(target: target, now: sample.time)
-                cook.appendPrediction(
-                    PredictionSample(
-                        time: sample.time,
-                        targetCelsius: target.celsius,
-                        probeCelsius: input.probeCelsius,
-                        ambientCelsius: input.ambientCelsius,
-                        estimate: estimate
-                    ),
-                    to: key
+                let prediction = PredictionSample(
+                    time: sample.time,
+                    targetCelsius: target.celsius,
+                    probeCelsius: input.probeCelsius,
+                    ambientCelsius: input.ambientCelsius,
+                    estimate: estimate
                 )
+                Self.logPrediction(prediction, previous: cook.predictions[key]?.last, probe: probe.label)
+                cook.appendPrediction(prediction, to: key)
             }
         }
         if !updated.isEmpty {
@@ -353,6 +353,24 @@ public actor LiveCookSession {
             if pollsSinceSave >= options.saveEveryPolls { persistSoon() }
         } else if contactAdvanced {
             // Freshness moved forward even without a new sample; snapshot() will reflect it.
+        }
+    }
+
+    private static let predictionLog = Logger(subsystem: "org.openmeat", category: "prediction")
+
+    /// Logs state changes and ETA jumps of 5+ minutes (filter Console.app on category "prediction").
+    private static func logPrediction(_ p: PredictionSample, previous: PredictionSample?, probe: String) {
+        let etaText = p.eta.map { $0.formatted(date: .omitted, time: .standard) } ?? "-"
+        let rate = p.celsiusPerMinute.map { String(format: "%.3f", $0) } ?? "-"
+        let k = p.k.map { String(format: "%.3g", $0) } ?? "-"
+        let summary = "probe=\(String(format: "%.1f", p.probeCelsius))C target=\(String(format: "%.1f", p.targetCelsius))C rate=\(rate)C/min k=\(k) conf=\(String(format: "%.2f", p.confidence)) eta=\(etaText)"
+        if previous?.state != p.state {
+            predictionLog.info("\(probe, privacy: .public) \(previous?.state.rawValue ?? "none", privacy: .public) -> \(p.state.rawValue, privacy: .public) \(summary, privacy: .public)")
+        } else if let old = previous?.eta, let new = p.eta, abs(new.timeIntervalSince(old)) >= 5 * 60 {
+            let shift = Int(new.timeIntervalSince(old) / 60)
+            predictionLog.info("\(probe, privacy: .public) ETA shifted \(shift, privacy: .public)m \(summary, privacy: .public)")
+        } else {
+            predictionLog.debug("\(probe, privacy: .public) \(summary, privacy: .public)")
         }
     }
 

@@ -7,6 +7,7 @@ struct HistoryView: View {
     @Environment(AppSettings.self) private var settings
     @State private var summaries: [CookSummary] = []
     @State private var allFinishedCooks: [Cook] = []
+    @State private var scoreboard: [HorizonError] = []
 
     var body: some View {
         NavigationStack {
@@ -17,29 +18,42 @@ struct HistoryView: View {
                         .accessibilityIdentifier(AccessibilityID.History.empty)
                 } else {
                     List {
-                        ForEach(summaries) { summary in
-                            NavigationLink(value: summary.id) {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(summary.title).font(.headline)
-                                    HStack {
-                                        Text(summary.startedAt.formatted(date: .abbreviated, time: .shortened))
-                                        if let end = summary.endedAt {
-                                            Text("· \(Formatting.duration(end.timeIntervalSince(summary.startedAt)))")
-                                        }
-                                        if let peak = summary.peakCelsius {
-                                            Text("· peak \(Temperature(celsius: peak).formatted(settings.unit))")
-                                        }
-                                    }
-                                    .font(.caption).foregroundStyle(.secondary)
-                                }
+                        if !scoreboard.isEmpty {
+                            Section {
+                                HorizonErrorStrip(horizons: scoreboard, showsCount: true)
+                                    .padding(.vertical, 4)
+                            } header: {
+                                Text("ETA accuracy, all cooks")
+                            } footer: {
+                                Text("Average error of finish-time predictions made that long before each probe actually hit its target, and whether they ran early or late. The number is how many probe-cooks contributed.")
                             }
-                            .accessibilityIdentifier(AccessibilityID.History.row(summary.title))
+                            .accessibilityIdentifier(AccessibilityID.History.accuracyScoreboard)
                         }
-                        .onDelete { offsets in
-                            let ids = offsets.map { summaries[$0].id }
-                            Task {
-                                for id in ids { try? await model.store.delete(id: id) }
-                                await reload()
+                        Section {
+                            ForEach(summaries) { summary in
+                                NavigationLink(value: summary.id) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(summary.title).font(.headline)
+                                        HStack {
+                                            Text(summary.startedAt.formatted(date: .abbreviated, time: .shortened))
+                                            if let end = summary.endedAt {
+                                                Text("· \(Formatting.duration(end.timeIntervalSince(summary.startedAt)))")
+                                            }
+                                            if let peak = summary.peakCelsius {
+                                                Text("· peak \(Temperature(celsius: peak).formatted(settings.unit))")
+                                            }
+                                        }
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .accessibilityIdentifier(AccessibilityID.History.row(summary.title))
+                            }
+                            .onDelete { offsets in
+                                let ids = offsets.map { summaries[$0].id }
+                                Task {
+                                    for id in ids { try? await model.store.delete(id: id) }
+                                    await reload()
+                                }
                             }
                         }
                     }
@@ -86,6 +100,7 @@ struct HistoryView: View {
             }
         }
         allFinishedCooks = loaded
+        scoreboard = PredictionAnalysis.horizonErrors(across: loaded)
     }
 }
 
