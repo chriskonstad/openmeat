@@ -37,6 +37,21 @@ final class AppSettings {
         didSet { defaults.set(chartShowsElapsedTime, forKey: Keys.chartElapsed) }
     }
 
+    /// Optional self-hosted push relay (see relay/README.md). Empty = off. When set, the app hands
+    /// the relay its ThermoWorks API key and the Live Activity push token so the Lock Screen keeps
+    /// updating while the app is suspended.
+    var pushRelayURL: String {
+        didSet { defaults.set(pushRelayURL, forKey: Keys.pushRelay) }
+    }
+    /// The relay URL if it is a valid https URL (http allowed for localhost while developing).
+    var pushRelayBaseURL: URL? {
+        let trimmed = pushRelayURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let url = URL(string: trimmed), let host = url.host(), !host.isEmpty else { return nil }
+        if url.scheme == "https" { return url }
+        if url.scheme == "http", host == "localhost" || host == "127.0.0.1" { return url }
+        return nil
+    }
+
     var almostDoneLeadTime: TimeInterval { TimeInterval(almostDoneLeadMinutes * 60) }
 
     static let leadMinutesRange = 1...60
@@ -53,6 +68,7 @@ final class AppSettings {
         quickNotes = defaults.stringArray(forKey: Keys.quickNotes) ?? QuickNotes.defaults
         keepScreenOn = defaults.object(forKey: Keys.keepScreenOn) as? Bool ?? true
         chartShowsElapsedTime = defaults.bool(forKey: Keys.chartElapsed)
+        pushRelayURL = defaults.string(forKey: Keys.pushRelay) ?? ""
     }
 
     func setUserPollInterval(_ seconds: Double) {
@@ -73,7 +89,7 @@ final class AppSettings {
     func reset() {
         let allKeys = [
             Keys.unit, Keys.lead, Keys.poll, Keys.pollUserChosen,
-            Keys.liveActivities, Keys.quickNotes, Keys.keepScreenOn, Keys.chartElapsed,
+            Keys.liveActivities, Keys.quickNotes, Keys.keepScreenOn, Keys.chartElapsed, Keys.pushRelay,
         ]
         for key in allKeys {
             defaults.removeObject(forKey: key)
@@ -87,6 +103,7 @@ final class AppSettings {
         quickNotes = fresh.quickNotes
         keepScreenOn = fresh.keepScreenOn
         chartShowsElapsedTime = fresh.chartShowsElapsedTime
+        pushRelayURL = fresh.pushRelayURL
         // The didSets above re-wrote defaults; clear again so "unset" means "use the default".
         for key in allKeys {
             defaults.removeObject(forKey: key)
@@ -102,5 +119,6 @@ final class AppSettings {
         static let quickNotes = "settings.quickNotes"
         static let keepScreenOn = "settings.keepScreenOn"
         static let chartElapsed = "settings.chartShowsElapsedTime"
+        static let pushRelay = "settings.pushRelayURL"
     }
 }

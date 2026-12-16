@@ -15,7 +15,8 @@ device. The app talks to ThermoWorks Cloud only to fetch your probe readings.
 - Your cooks: samples, targets, notes, and settings, stored in the app container.
 - Debug diagnostics (device events, never auth endpoints) in the app cache, only in debug builds.
 
-None of this is uploaded anywhere by OpenMEAT — there is no OpenMEAT server.
+None of this is uploaded anywhere by OpenMEAT by default — there is no OpenMEAT server. The one
+exception is the optional push relay below, which you have to turn on yourself.
 
 ## What leaves your device
 
@@ -23,6 +24,12 @@ None of this is uploaded anywhere by OpenMEAT — there is no OpenMEAT server.
   your devices and channel readings. This is governed by ThermoWorks' own privacy policy.
 - Apple push/Live Activity infrastructure if you enable Live Activities or notifications
   (standard iOS behavior).
+- **Only if you enter a push relay URL in Settings** (off by default): the relay you configured
+  receives your ThermoWorks API key, the probe channel being shown, the Live Activity's push token
+  and its displayed state (probe name, temperatures, target, ETA). It uses them to poll
+  ThermoWorks and push Lock Screen updates during that cook, and deletes them when the cook ends
+  or after 12 hours at most. The relay is open source (`relay/` in the repo) and runs on
+  infrastructure chosen by whoever hosts it.
 
 ## What we don't do
 

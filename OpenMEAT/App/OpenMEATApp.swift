@@ -27,8 +27,10 @@ struct OpenMEATApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
+                model.setAppActive(false)
                 BackgroundRefresh.didEnterBackground(model)
             case .active:
+                model.setAppActive(true)
                 // Catch up right away after being suspended.
                 Task { await model.activeCook?.refreshNow() }
             default:

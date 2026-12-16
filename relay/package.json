@@ -1,0 +1,23 @@
+{
+  "name": "openmeat-relay",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Optional self-hostable Cloudflare Worker that keeps an OpenMEAT Live Activity fresh via ActivityKit push.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.171.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261201.1": true
+  }
+}

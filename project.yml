@@ -40,6 +40,12 @@ targets:
       - package: OpenMEATKit
         product: ThermoWorksMock
       - target: OpenMEATWidgets
+    # Push is only used by the optional Live Activity push relay (relay/). Release exports
+    # switch this to production automatically.
+    entitlements:
+      path: OpenMEAT/OpenMEAT.entitlements
+      properties:
+        aps-environment: development
     info:
       path: OpenMEAT/Info.plist
       properties:

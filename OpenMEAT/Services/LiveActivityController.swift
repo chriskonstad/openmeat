@@ -44,6 +44,18 @@ protocol LiveActivityControlling: AnyObject {
     /// Ends activities left behind by a previous process (crash, termination), except the
     /// one for `activeCookID`, which is adopted so updates continue on the same activity.
     func reconcile(activeCookID: UUID?)
+    /// Optional push relay for the next `start` (nil = off).
+    func configureRelay(_ config: PushRelayConfig?)
+    /// The probe the activity shows; the relay polls this channel.
+    func setPrimaryChannel(_ key: ChannelKey?)
+    /// App foreground/background, so the relay can poll less while the app polls itself.
+    func setAppActive(_ isActive: Bool)
+}
+
+extension LiveActivityControlling {
+    func configureRelay(_ config: PushRelayConfig?) {}
+    func setPrimaryChannel(_ key: ChannelKey?) {}
+    func setAppActive(_ isActive: Bool) {}
 }
 
 /// ActivityKit implementation. Throttles foreground updates (the system coalesces frequent updates anyway).
@@ -54,6 +66,10 @@ final class LiveActivityController: LiveActivityControlling {
     private var lastState: CookActivityAttributes.ContentState?
     private var lastUpdate: Date = .distantPast
     private let minimumInterval: TimeInterval
+    private var relayConfig: PushRelayConfig?
+    private var relay: PushRelayCoordinator?
+    private var primaryChannel: ChannelKey?
+    private var tokenTask: Task<Void, Never>?
 
     init(minimumInterval: TimeInterval = 10) {
         self.minimumInterval = minimumInterval
@@ -63,15 +79,34 @@ final class LiveActivityController: LiveActivityControlling {
     /// Lock Screen shows "tap to refresh" next to the interactive `LiveActivityIntent` button.
     static let staleAfter: TimeInterval = 3 * 60
 
+    func configureRelay(_ config: PushRelayConfig?) {
+        relayConfig = config
+    }
+
+    func setPrimaryChannel(_ key: ChannelKey?) {
+        primaryChannel = key
+    }
+
+    func setAppActive(_ isActive: Bool) {
+        relay?.setForeground(isActive)
+    }
+
     func start(cookID: UUID, title: String, startedAt: Date, state: CookActivityAttributes.ContentState) {
         let attributes = CookActivityAttributes(cookID: cookID, title: title, startedAt: startedAt)
         currentAttributes = attributes
+        if let relayConfig {
+            relay = PushRelayCoordinator(config: relayConfig, cookID: cookID)
+            Diagnostics.log("LA relay enabled (\(relayConfig.apnsEnvironment))")
+        } else {
+            relay = nil
+        }
         let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
         Diagnostics.log("LA start cook=\(cookID) enabled=\(enabled) existing=\(Activity<CookActivityAttributes>.activities.count)")
         guard enabled else { return }
         reconcile(activeCookID: cookID)
-        if activityID != nil {
-            Diagnostics.log("LA adopted existing activity \(activityID ?? "")")
+        if let activityID {
+            Diagnostics.log("LA adopted existing activity \(activityID)")
+            observePushTokens(activityID)
             update(state, force: true)
             return
         }
@@ -79,12 +114,21 @@ final class LiveActivityController: LiveActivityControlling {
     }
 
     private func requestNewActivity(attributes: CookActivityAttributes, state: CookActivityAttributes.ContentState) {
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter))
         do {
-            let activity = try Activity.request(
-                attributes: attributes,
-                content: .init(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter)))
+            let activity: Activity<CookActivityAttributes>
+            do {
+                activity = try Activity.request(attributes: attributes, content: content,
+                                                pushType: relay == nil ? nil : .token)
+            } catch where relay != nil {
+                // e.g. a build without the push entitlement: keep the activity, drop the relay.
+                Diagnostics.log("LA push-token request failed (\(error)); continuing without relay")
+                relay = nil
+                activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+            }
             activityID = activity.id
             Diagnostics.log("LA requested \(activity.id) state=\(activity.activityState)")
+            observePushTokens(activity.id)
         } catch {
             Diagnostics.log("LA request failed: \(error)")
         }
@@ -93,6 +137,7 @@ final class LiveActivityController: LiveActivityControlling {
     }
 
     func update(_ state: CookActivityAttributes.ContentState, force: Bool) {
+        relay?.update(state: state, channel: primaryChannel)
         // ActivityKit caps a single Live Activity at 8 hours. On long brisket/pork cooks,
         // seamlessly replace an expired activity when the app is active so the Lock Screen
         // keeps showing the cook with its original `startedAt` timer.
@@ -126,6 +171,12 @@ final class LiveActivityController: LiveActivityControlling {
 
     func end(_ state: CookActivityAttributes.ContentState) {
         currentAttributes = nil
+        tokenTask?.cancel()
+        tokenTask = nil
+        if let relay {
+            self.relay = nil
+            Task { await relay.end() }
+        }
         guard let activityID else { return }
         Diagnostics.log("LA end \(activityID)")
         self.activityID = nil
@@ -142,6 +193,26 @@ final class LiveActivityController: LiveActivityControlling {
                 Diagnostics.log("LA reconcile: ending stray \(id) for cook \(activity.attributes.cookID) (active cook \(activeCookID?.uuidString ?? "none"))")
                 Task { await Self.dismiss(id) }
             }
+        }
+    }
+
+    /// Forwards the activity's push tokens (initial and rotated) to the relay.
+    private func observePushTokens(_ id: String) {
+        tokenTask?.cancel()
+        guard relay != nil else { return }
+        tokenTask = Task { [weak self] in
+            await Self.forEachPushToken(of: id) { token in
+                self?.relay?.pushTokenChanged(token)
+            }
+        }
+    }
+
+    private nonisolated static func forEachPushToken(of id: String, _ body: @escaping @MainActor (Data) -> Void) async {
+        guard let activity = Activity<CookActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
+        if let token = activity.pushToken { await body(token) }
+        for await token in activity.pushTokenUpdates {
+            if Task.isCancelled { return }
+            await body(token)
         }
     }
 

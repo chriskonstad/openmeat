@@ -12,3 +12,8 @@ Packages/OpenMEATKit/.swiftpm/
 .secrets
 Config/AppStoreConnect.env
 __pycache__/
+# APNs auth keys / relay local secrets
+*.p8
+relay/.dev.vars*
+relay/node_modules/
+relay/.wrangler/

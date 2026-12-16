@@ -49,6 +49,7 @@ final class LiveCookModel {
 
     private func apply(_ snap: SessionSnapshot, forceActivityUpdate: Bool = false) async {
         snapshot = snap
+        liveActivities.setPrimaryChannel(snap.primaryProbe?.key)
         liveActivities.update(activityState(snap), force: forceActivityUpdate)
         let alerts = AlertPlanner(unit: settings.unit)
             .plan(cook: snap.cook, estimates: snap.estimates, leadTime: settings.almostDoneLeadTime, now: snap.now)

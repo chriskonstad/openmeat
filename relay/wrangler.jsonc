@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "openmeat-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "RelayObject" }]
+  },
+  // SQLite-backed Durable Objects are available on the Workers Free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayObject"] }],
+  "vars": {
+    "ALLOWED_BUNDLE_IDS": "org.openmeat.OpenMEAT",
+    "THERMOWORKS_BASE_URL": "https://api.cloud.thermoworks.com"
+  }
+  // Secrets (never here, never in git):
+  //   npx wrangler secret put APNS_KEY_P8   < AuthKey_XXXXXXXXXX.p8
+  //   npx wrangler secret put APNS_KEY_ID
+  //   npx wrangler secret put APNS_TEAM_ID
+  // For `wrangler dev`, put them in relay/.dev.vars (git-ignored).
+}

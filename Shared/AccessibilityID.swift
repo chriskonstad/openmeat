@@ -89,6 +89,7 @@ enum AccessibilityID {
         static let leadTime = "settings.leadTime"
         static let leadTimeValue = "settings.leadTime.value"
         static let liveActivities = "settings.liveActivities"
+        static let pushRelay = "settings.pushRelay"
         static let keepScreenOn = "settings.keepScreenOn"
         static let pollInterval = "settings.pollInterval"
         static let signOut = "settings.signOut"

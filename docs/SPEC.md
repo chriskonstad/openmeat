@@ -171,7 +171,7 @@ What we do (implemented in `BackgroundRefresh` / `LiveActivityController`):
 Not used: silent-audio / location background modes (App Review rejects them for this) and
 background `URLSession` relaunch chains (iOS rate-limits relaunches; not reliable per-minute).
 
-- **v2 (optional relay):** a tiny self-hostable worker (e.g. Cloudflare Worker) that polls ThermoWorks for an active cook and sends ActivityKit push updates + APNs alerts every minute. This is the only way to get true per-minute updates while the app is suspended. Opt-in; the app works fully without it.
+- **v2 (optional relay, implemented in `relay/`):** a self-hostable Cloudflare Worker (one Durable Object per Live Activity) that polls ThermoWorks every 30–60 s for an active cook and sends ActivityKit pushes, plus a "target reached" alert. The app registers once ActivityKit issues a push token and sends ETA changes, since the estimator stays on device. This is the only way to get true per-minute updates while the app is suspended. Opt-in via Settings → Lock Screen push relay; the app works fully without it. See `relay/README.md`.
 
 ---
 

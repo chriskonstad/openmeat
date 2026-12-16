@@ -171,3 +171,11 @@ app-store-screenshots:
 # Attach an uploaded build to the version in project.yml and submit it for App Review.
 app-store-submit build:
     python3 scripts/app_store.py submit {{build}}
+
+# Push relay (Cloudflare Worker, optional): tests + typecheck. See relay/README.md.
+relay-test:
+    cd relay && npm ci --silent && npm run typecheck && npm test
+
+# Deploy the push relay (needs `npx wrangler login` once, and the APNs secrets set).
+relay-deploy:
+    cd relay && npm ci --silent && npx wrangler deploy

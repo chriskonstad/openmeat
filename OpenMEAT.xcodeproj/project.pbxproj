@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0BA77D5BFBECB5828727D6E4 /* PushRelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20385FBBBF4F0337826DF754 /* PushRelayTests.swift */; };
 		122093A1687EF86B5C5E88F0 /* LiveCookModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B9EF19FCEAAE2DC444CF905 /* LiveCookModel.swift */; };
 		1E37FD16F982E0B0D76DF262 /* CookLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21A15E9BF506FC335EB6877 /* CookLiveActivityWidget.swift */; };
 		20ADEF6EBACA534A7EE28DED /* AccessibilityID.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D670848E6D138C020844EFE /* AccessibilityID.swift */; };
@@ -49,6 +50,7 @@
 		CAADB19FB4326D4C5679B780 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E3D2B56212E503D34C88672 /* SettingsView.swift */; };
 		CB91F349C55AD88177266F3E /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75832A909C9D466977F761CB /* AppSettings.swift */; };
 		D37ACF5EE8E221730525FB9E /* NotificationScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF938266971BE58EF5B876C9 /* NotificationScheduler.swift */; };
+		D53829E16C70870620ADD9B2 /* PushRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84200BC713D358BF44620B98 /* PushRelay.swift */; };
 		DB987BEF52E0EC24447B8E6C /* Formatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBB7377EFC5DF8FC832294F9 /* Formatting.swift */; };
 		DCE4A9C4B6152A9B6A04E9F4 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3532BEBA2890BE5008F5DF56 /* LoginView.swift */; };
 		DF6188001D3DBFFEABC5F938 /* ThermoWorksMock in Frameworks */ = {isa = PBXBuildFile; productRef = CAA977BE6B9B890DDB19C6C7 /* ThermoWorksMock */; };
@@ -103,6 +105,7 @@
 		1430083D5D20600FA2D9E76D /* NotesSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesSection.swift; sourceTree = "<group>"; };
 		15839E554D055B40492C2BBD /* OpenMEATUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = OpenMEATUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1F65C1C7FE7379AEC3D11CD6 /* ChartAndActivityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartAndActivityTests.swift; sourceTree = "<group>"; };
+		20385FBBBF4F0337826DF754 /* PushRelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRelayTests.swift; sourceTree = "<group>"; };
 		29949D5BAB287960E1E58DD8 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		2C7BD050906744C26CC83D34 /* PredictionChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PredictionChartView.swift; sourceTree = "<group>"; };
 		344DA44AE338EECDF917FFB1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -119,6 +122,7 @@
 		713E8B2C6A5792037EF9A8DC /* BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefresh.swift; sourceTree = "<group>"; };
 		75832A909C9D466977F761CB /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		7B9EF19FCEAAE2DC444CF905 /* LiveCookModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveCookModel.swift; sourceTree = "<group>"; };
+		84200BC713D358BF44620B98 /* PushRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRelay.swift; sourceTree = "<group>"; };
 		8D670848E6D138C020844EFE /* AccessibilityID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityID.swift; sourceTree = "<group>"; };
 		904D90FBA1C91631EBF022B1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		9843FDC8B79CF163A826CF24 /* LiveTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTab.swift; sourceTree = "<group>"; };
@@ -128,6 +132,7 @@
 		A97BFD11E06457C142DA8604 /* CookAppShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookAppShortcuts.swift; sourceTree = "<group>"; };
 		ACCD253D113C31F3D5E4C0FD /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		AECE985E782AC65F1557D9B9 /* OpenMEATKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpenMEATKit; path = Packages/OpenMEATKit; sourceTree = SOURCE_ROOT; };
+		AF56F629372A0529F2320B67 /* OpenMEAT.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = OpenMEAT.entitlements; sourceTree = "<group>"; };
 		B13916380E7E5D18693BE615 /* OpenMEATWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenMEATWidgetsBundle.swift; sourceTree = "<group>"; };
 		BB37CE8082311DBCF2286532 /* AppModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModelTests.swift; sourceTree = "<group>"; };
 		BBB7377EFC5DF8FC832294F9 /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
@@ -209,6 +214,7 @@
 				BDB2604B3AD095E4C42E408B /* Diagnostics.swift */,
 				6615A1589411CEF31C99A430 /* LiveActivityController.swift */,
 				FF938266971BE58EF5B876C9 /* NotificationScheduler.swift */,
+				84200BC713D358BF44620B98 /* PushRelay.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -249,6 +255,7 @@
 				C5A2AA0C887BE8891F82C3EC /* LaunchConfigurationTests.swift */,
 				F4BA36A048DCA29A6BEF646A /* NotificationSchedulerTests.swift */,
 				D5BA8DDA0DE3E6AC74C301A7 /* PreferencesAndResumeTests.swift */,
+				20385FBBBF4F0337826DF754 /* PushRelayTests.swift */,
 			);
 			path = OpenMEATTests;
 			sourceTree = "<group>";
@@ -357,6 +364,7 @@
 			isa = PBXGroup;
 			children = (
 				904D90FBA1C91631EBF022B1 /* Info.plist */,
+				AF56F629372A0529F2320B67 /* OpenMEAT.entitlements */,
 				9A6495ADE3101CC52C99B2C9 /* App */,
 				DA15246E20EE42E3C4D2B10D /* Features */,
 				55732EAECCDD2138E2A807F9 /* Resources */,
@@ -557,6 +565,7 @@
 				AC2F2F100F4C5884A90B91B1 /* LaunchConfigurationTests.swift in Sources */,
 				741D40EBAD1DBFB0E587D209 /* NotificationSchedulerTests.swift in Sources */,
 				5E4304A8280853C5FA66BB68 /* PreferencesAndResumeTests.swift in Sources */,
+				0BA77D5BFBECB5828727D6E4 /* PushRelayTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -598,6 +607,7 @@
 				D37ACF5EE8E221730525FB9E /* NotificationScheduler.swift in Sources */,
 				342B4535F57D5BCC44C66B0F /* OpenMEATApp.swift in Sources */,
 				5E3C2B9CB08A2A0072718D1B /* PredictionChartView.swift in Sources */,
+				D53829E16C70870620ADD9B2 /* PushRelay.swift in Sources */,
 				52EA17D9E0016CAA09DA2F9D /* RefreshCookActivityIntent.swift in Sources */,
 				CAADB19FB4326D4C5679B780 /* SettingsView.swift in Sources */,
 				63FFD716D92B410CEA33385E /* TargetPickerView.swift in Sources */,
@@ -630,6 +640,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = OpenMEAT/OpenMEAT.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = OpenMEAT/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -755,6 +766,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = OpenMEAT/OpenMEAT.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = OpenMEAT/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

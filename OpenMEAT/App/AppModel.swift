@@ -244,6 +244,7 @@ final class AppModel {
         // In scaled time, staleness is measured in simulated seconds.
         options.staleAfter = max(180, poll * timeScale * 3)
         let session = LiveCookSession(cook: cook, service: service, store: store, timeSource: timeSource, options: options)
+        liveActivities.configureRelay(pushRelayConfig())
         let clock = timeSource
         let model = LiveCookModel(
             session: session, cook: cook, settings: settings, timeSource: timeSource,
@@ -255,6 +256,20 @@ final class AppModel {
         if !isDemo {
             BackgroundRefresh.schedule()
         }
+    }
+
+    /// The push relay applies only to real API-key sessions with a relay URL configured.
+    private func pushRelayConfig() -> PushRelayConfig? {
+        guard !isDemo, service is APIKeyThermoWorksService,
+              let baseURL = settings.pushRelayBaseURL,
+              let stored = credentials.loadAPIKey(),
+              let bundleID = Bundle.main.bundleIdentifier else { return nil }
+        return PushRelayConfig(baseURL: baseURL, thermoworksAPIKey: stored.apiKey, bundleID: bundleID,
+                               apnsEnvironment: PushRelayConfig.currentAPNsEnvironment())
+    }
+
+    func setAppActive(_ isActive: Bool) {
+        liveActivities.setAppActive(isActive)
     }
 
     func syncPollInterval() async {

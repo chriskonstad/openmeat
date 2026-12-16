@@ -39,6 +39,20 @@ struct SettingsView: View {
                     Text("With OpenMEAT open, readings update continuously. When locked, iOS suspends background polling between system wakes — tap the ↻ button right on the Live Activity to pull fresh readings on the Lock Screen.")
                 }
                 Section {
+                    TextField("https://openmeat-relay.example.workers.dev", text: $settings.pushRelayURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier(AccessibilityID.Settings.pushRelay)
+                    if !settings.pushRelayURL.isEmpty && settings.pushRelayBaseURL == nil {
+                        Text("Enter an https:// URL.").font(.caption).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Lock Screen push relay (optional)")
+                } footer: {
+                    Text("A relay you host (see relay/README.md in the OpenMEAT repo) polls ThermoWorks while the app is suspended and pushes updates to the Live Activity. It receives your ThermoWorks API key and the activity's push token, keeps them only until the cook ends, and never shares them. Takes effect on the next cook.")
+                }
+                Section {
                     let floor = model.minimumPollIntervalSeconds
                     let options = AppSettings.pollIntervalOptions.filter {
                         $0 >= floor || $0 == settings.pollIntervalSeconds
