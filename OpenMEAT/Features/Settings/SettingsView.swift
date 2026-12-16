@@ -80,11 +80,22 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier(AccessibilityID.Settings.signOut)
                 }
-                Section {} footer: {
-                    Text("OpenMEAT \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · Not affiliated with ThermoWorks.")
+                Section {
+                    LabeledContent("Version", value: Self.appVersion)
+                        .accessibilityIdentifier(AccessibilityID.Settings.version)
+                } footer: {
+                    Text("OpenMEAT · Not affiliated with ThermoWorks.")
                 }
             }
             .navigationTitle("Settings")
         }
+    }
+
+    /// "1.1 (2612161030)": marketing version plus build number, so TestFlight builds are distinguishable.
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
     }
 }

@@ -124,6 +124,8 @@ archive: generate
 # Needs Config/Signing.local.xcconfig, plus Config/AppStoreConnect.env (git-ignored: ASC_KEY_ID,
 # ASC_ISSUER_ID, ASC_KEY_PATH to the .p8) or an Apple ID signed in to Xcode.
 # Archive, sign and upload to App Store Connect (`just release export` keeps a local .ipa instead).
+# Signs manually with the local iPhone Distribution cert and the App Store profiles named below
+# (the API key can't use cloud-managed certificates); recreate them in the portal if they expire.
 release destination="upload": archive
     #!/usr/bin/env bash
     set -euo pipefail
@@ -142,7 +144,12 @@ release destination="upload": archive
         <key>method</key><string>app-store-connect</string>
         <key>destination</key><string>{{destination}}</string>
         <key>teamID</key><string>${team}</string>
-        <key>signingStyle</key><string>automatic</string>
+        <key>signingStyle</key><string>manual</string>
+        <key>signingCertificate</key><string>iPhone Distribution</string>
+        <key>provisioningProfiles</key><dict>
+            <key>org.openmeat.OpenMEAT</key><string>OpenMEAT App Store 2026</string>
+            <key>org.openmeat.OpenMEAT.Widgets</key><string>OpenMEAT Widgets App Store 2026</string>
+        </dict>
         <key>uploadSymbols</key><true/>
         <key>manageAppVersionAndBuildNumber</key><false/>
     </dict></plist>

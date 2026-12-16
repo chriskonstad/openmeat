@@ -93,5 +93,6 @@ enum AccessibilityID {
         static let keepScreenOn = "settings.keepScreenOn"
         static let pollInterval = "settings.pollInterval"
         static let signOut = "settings.signOut"
+        static let version = "settings.version"
     }
 }
