@@ -39,18 +39,10 @@ public struct DiscoveredDevice: Sendable, Equatable, Identifiable {
 public enum ProbeDiscovery {
     /// Lists devices and their channels. Devices whose channels fail to load are returned with none.
     public static func discover(using service: any ThermoWorksService) async throws -> [DiscoveredDevice] {
-        let devices = try await service.devices()
-        return try await withThrowingTaskGroup(of: DiscoveredDevice.self) { group in
-            for device in devices {
-                group.addTask {
-                    let channels = (try? await service.channels(forDevice: device.serial)) ?? []
-                    return DiscoveredDevice(device: device, channels: channels)
-                }
-            }
-            var result: [DiscoveredDevice] = []
-            for try await item in group { result.append(item) }
-            return result.sorted { ($0.device.label ?? $0.device.serial) < ($1.device.label ?? $1.device.serial) }
-        }
+        let items = try await service.devicesWithChannels()
+        return items
+            .map { DiscoveredDevice(device: $0.device, channels: $0.channels) }
+            .sorted { ($0.device.label ?? $0.device.serial) < ($1.device.label ?? $1.device.serial) }
     }
 
     /// Builds cook probes from discovered devices (docs/SPEC.md §3.2):

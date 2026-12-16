@@ -125,3 +125,188 @@ enum ChartSeriesBuilder {
         return min(max(length, 10 * 60), maxLength)
     }
 }
+
+// MARK: - Prediction (ETA over time) chart series
+
+struct PredictionSegment: Identifiable, Hashable {
+    var id: String
+    var points: [ChartPoint]
+}
+
+struct PredictionStallSpan: Identifiable, Hashable {
+    var id: String
+    var start: Date
+    var end: Date
+}
+
+struct PredictionChartSeries: Identifiable, Hashable {
+    var id: ChannelKey { key }
+    var key: ChannelKey
+    var label: String
+    var colorIndex: Int
+    var target: Temperature?
+    /// Contiguous `.estimating` runs. Values are predicted finish offset in seconds since `cook.startedAt`.
+    var segments: [PredictionSegment]
+    /// Detected `.stalled` spans so the chart explains gaps in the ETA curve.
+    var stallSpans: [PredictionStallSpan]
+    /// Actual target crossing offset in seconds since `cook.startedAt`, when reached.
+    var actualFinishOffset: Double?
+    /// Latest point across all segments, if any.
+    var latestPoint: ChartPoint? { segments.last?.points.last }
+}
+
+/// Pure preparation for the ETA-over-time chart (finish time vs. when the prediction was made).
+enum PredictionSeriesBuilder {
+    static func series(
+        for cook: Cook,
+        hidden: Set<ChannelKey> = [],
+        window: ClosedRange<Date>? = nil,
+        maxPointsPerSeries: Int = 500
+    ) -> [PredictionChartSeries] {
+        let start = cook.startedAt
+        return cook.visibleProbes
+            .filter { $0.role == .internal && !hidden.contains($0.key) }
+            .compactMap { probe in
+                var samples = cook.effectivePredictions(for: probe.key)
+                guard !samples.isEmpty || probe.target != nil else { return nil }
+                if let window, !samples.isEmpty {
+                    let lower = samples.lastIndex { $0.time < window.lowerBound } ?? samples.startIndex
+                    let upper = samples.firstIndex { $0.time > window.upperBound }.map { $0 + 1 } ?? samples.endIndex
+                    samples = lower < upper ? Array(samples[lower..<upper]) : []
+                }
+
+                // Split `.estimating` points into contiguous segments (broken by stall / unavailable / target change).
+                var rawSegments: [[Sample]] = []
+                var currentRun: [Sample] = []
+                var previousTarget: Double?
+
+                var stallSpans: [PredictionStallSpan] = []
+                var stallStart: Date?
+                var stallLast: Date?
+
+                for sample in samples {
+                    if sample.state == .stalled {
+                        stallStart = stallStart ?? sample.time
+                        stallLast = sample.time
+                    } else if let sStart = stallStart {
+                        let sEnd = max(sample.time, stallLast ?? sStart)
+                        if sEnd > sStart {
+                            stallSpans.append(PredictionStallSpan(
+                                id: "\(probe.key)-\(sStart.timeIntervalSince1970)",
+                                start: sStart,
+                                end: sEnd
+                            ))
+                        }
+                        stallStart = nil
+                        stallLast = nil
+                    }
+
+                    if sample.state == .estimating, let eta = sample.eta {
+                        if let prevTarget = previousTarget, abs(prevTarget - sample.targetCelsius) > 0.01, !currentRun.isEmpty {
+                            rawSegments.append(currentRun)
+                            currentRun = []
+                        }
+                        previousTarget = sample.targetCelsius
+                        // Reuse `Sample` (time, scalar) so LTTB downsampling works directly on ETA offsets.
+                        currentRun.append(Sample(time: sample.time, celsius: eta.timeIntervalSince(start)))
+                    } else if !currentRun.isEmpty {
+                        rawSegments.append(currentRun)
+                        currentRun = []
+                    }
+                }
+                if !currentRun.isEmpty {
+                    rawSegments.append(currentRun)
+                }
+                if let sStart = stallStart, let sLast = stallLast, sLast > sStart {
+                    stallSpans.append(PredictionStallSpan(
+                        id: "\(probe.key)-\(sStart.timeIntervalSince1970)",
+                        start: sStart,
+                        end: sLast
+                    ))
+                }
+
+                let budgetPerSegment = max(20, maxPointsPerSeries / max(rawSegments.count, 1))
+                let segments = rawSegments.enumerated().map { index, run in
+                    let reduced = LTTB.downsample(run, to: budgetPerSegment)
+                    return PredictionSegment(
+                        id: "\(probe.key)-seg-\(index)",
+                        points: reduced.map { ChartPoint(time: $0.time, value: $0.celsius) }
+                    )
+                }
+
+                let actualOffset = cook.targetReachedAt(probe.key)?.timeIntervalSince(start)
+                return PredictionChartSeries(
+                    key: probe.key,
+                    label: probe.label,
+                    colorIndex: probe.colorIndex,
+                    target: probe.target,
+                    segments: segments,
+                    stallSpans: stallSpans,
+                    actualFinishOffset: actualOffset
+                )
+            }
+    }
+
+    /// Binary search: latest `PredictionSample` at or before `time`.
+    static func prediction(at time: Date, in samples: [PredictionSample]) -> PredictionSample? {
+        var low = 0, high = samples.count - 1, found: Int?
+        while low <= high {
+            let mid = (low + high) / 2
+            if samples[mid].time <= time {
+                found = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return found.map { samples[$0] }
+    }
+
+    /// Y domain (in seconds since `cook.startedAt`) covering all visible ETA trajectories and actual
+    /// finish lines, padded and never narrower than 30 minutes.
+    static func yDomain(_ series: [PredictionChartSeries], minimumSpan: TimeInterval = 30 * 60) -> ClosedRange<Double> {
+        let values = series.flatMap { s in
+            s.segments.flatMap { $0.points.map(\.value) } + (s.actualFinishOffset.map { [$0] } ?? [])
+        }
+        guard let lo = values.min(), let hi = values.max() else { return 0...(2 * 3600) }
+        let pad = max((hi - lo) * 0.1, 5 * 60)
+        var domain = max(0, lo - pad)...(hi + pad)
+        if domain.upperBound - domain.lowerBound < minimumSpan {
+            let mid = (lo + hi) / 2
+            let lower = max(0, mid - minimumSpan / 2)
+            domain = lower...(lower + minimumSpan)
+        }
+        return domain
+    }
+
+    /// Aligned Y-axis tick values (seconds since `cook.startedAt`) for ~4–5 labels.
+    static func yTicks(
+        domain: ClosedRange<Double>,
+        startedAt: Date,
+        alignedToStart: Bool,
+        calendar: Calendar = .current
+    ) -> [Double] {
+        let span = domain.upperBound - domain.lowerBound
+        guard span > 0 else { return [] }
+        let stride = ChartSeriesBuilder.tickStride(visibleLength: span)
+        var ticks: [Double] = []
+        if alignedToStart {
+            var current = (domain.lowerBound / stride).rounded(.up) * stride
+            while current <= domain.upperBound, ticks.count < 20 {
+                ticks.append(current)
+                current += stride
+            }
+        } else {
+            let loDate = startedAt.addingTimeInterval(domain.lowerBound)
+            let hiDate = startedAt.addingTimeInterval(domain.upperBound)
+            let dayStart = calendar.startOfDay(for: loDate)
+            let offset = loDate.timeIntervalSince(dayStart)
+            var current = dayStart.addingTimeInterval((offset / stride).rounded(.up) * stride)
+            while current <= hiDate, ticks.count < 20 {
+                ticks.append(current.timeIntervalSince(startedAt))
+                current = current.addingTimeInterval(stride)
+            }
+        }
+        return ticks
+    }
+}

@@ -88,21 +88,33 @@ final class LiveCookModel {
     }
 
     func refreshNow() async {
-        await session.pollOnce()
+        let snap = await session.pollOnce()
+        await apply(snap, forceActivityUpdate: true)
+    }
+
+    func updatePollInterval(seconds: Double, timeScale: Double) async {
+        let interval = Duration.milliseconds(max(100, Int(seconds * 1000)))
+        let staleAfter = max(180, seconds * timeScale * 3)
+        await session.setPollInterval(interval, staleAfter: staleAfter)
     }
 
     // MARK: Background
 
-    /// One poll + Live Activity + alert refresh, completing before returning (BGAppRefreshTask).
+    /// One poll + Live Activity + alert refresh, completing before returning (BGAppRefreshTask / LiveActivityIntent).
     func backgroundRefresh() async {
         let snap = await session.pollOnce()
         await apply(snap, forceActivityUpdate: true)
+        await session.flushSaves()
         try? await session.save()
     }
 
-    /// Last chance before suspension: push the freshest state and persist.
-    func prepareForBackground() async {
-        await apply(await session.snapshot(), forceActivityUpdate: true)
+    /// Last chance before suspension: poll if due, push the freshest state, and persist.
+    func prepareForBackground(minimumPollInterval: TimeInterval = 15) async {
+        let current = await session.snapshot()
+        let isDue = current.lastPoll.map { timeSource.now.timeIntervalSince($0) >= minimumPollInterval } ?? true
+        let snap = isDue ? await session.pollOnce() : current
+        await apply(snap, forceActivityUpdate: true)
+        await session.flushSaves()
         try? await session.save()
     }
 

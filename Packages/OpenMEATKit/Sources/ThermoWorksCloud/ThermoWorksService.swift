@@ -1,7 +1,29 @@
 import Foundation
 
+/// A device together with all of its channels.
+public struct TWDeviceWithChannels: Sendable, Equatable {
+    public var device: TWDevice
+    public var channels: [TWChannel]
+
+    public init(device: TWDevice, channels: [TWChannel]) {
+        self.device = device
+        self.channels = channels
+    }
+}
+
+/// Result of a single poll cycle: requested channels plus optional device health documents.
+public struct TWPolledSnapshot: Sendable, Equatable {
+    public var channels: [TWChannel]
+    public var devices: [TWDevice]?
+
+    public init(channels: [TWChannel], devices: [TWDevice]? = nil) {
+        self.channels = channels
+        self.devices = devices
+    }
+}
+
 /// Authenticated, read-only access to a user's ThermoWorks devices.
-/// Implemented by `LiveThermoWorksService` (cloud) and `MockThermoWorksService` (simulator).
+/// Implemented by `APIKeyThermoWorksService`, `LiveThermoWorksService` (cloud), and `MockThermoWorksService` (simulator).
 public protocol ThermoWorksService: Sendable {
     func currentUser() async throws -> TWUser
     func devices() async throws -> [TWDevice]
@@ -9,6 +31,34 @@ public protocol ThermoWorksService: Sendable {
     func channels(forDevice serial: String) async throws -> [TWChannel]
     /// Specific channels in one round trip (used for polling). Missing channels are omitted.
     func channels(_ refs: [TWChannelRef]) async throws -> [TWChannel]
+    /// Every device with its channels. Single-endpoint services override this to use one request.
+    func devicesWithChannels() async throws -> [TWDeviceWithChannels]
+    /// Polls specific channels and optionally refreshes device metadata. Single-endpoint services
+    /// override this to return both from one request.
+    func poll(channels refs: [TWChannelRef], includeDevices: Bool) async throws -> TWPolledSnapshot
+}
+
+public extension ThermoWorksService {
+    func devicesWithChannels() async throws -> [TWDeviceWithChannels] {
+        let devices = try await devices()
+        return try await withThrowingTaskGroup(of: TWDeviceWithChannels.self) { group in
+            for device in devices {
+                group.addTask {
+                    let channels = (try? await self.channels(forDevice: device.serial)) ?? []
+                    return TWDeviceWithChannels(device: device, channels: channels)
+                }
+            }
+            var result: [TWDeviceWithChannels] = []
+            for try await item in group { result.append(item) }
+            return result
+        }
+    }
+
+    func poll(channels refs: [TWChannelRef], includeDevices: Bool) async throws -> TWPolledSnapshot {
+        let fetchedChannels = try await channels(refs)
+        let fetchedDevices = includeDevices ? (try? await devices()) : nil
+        return TWPolledSnapshot(channels: fetchedChannels, devices: fetchedDevices)
+    }
 }
 
 /// Firestore REST implementation. Docs: https://firebase.google.com/docs/firestore/reference/rest

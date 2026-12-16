@@ -58,6 +58,70 @@ public struct Sample: Codable, Hashable, Sendable {
     public var temperature: Temperature { Temperature(celsius: celsius) }
 }
 
+/// A recorded done-time prediction at a moment in the cook, used to track how the ETA moves live
+/// and to evaluate or train estimators against actual target crossing times.
+public struct PredictionSample: Codable, Hashable, Sendable {
+    public var time: Date
+    public var targetCelsius: Double
+    public var probeCelsius: Double
+    public var ambientCelsius: Double?
+    public var state: EstimateState
+    public var eta: Date?
+    public var method: EstimateMethod?
+    public var celsiusPerMinute: Double?
+    public var k: Double?
+    public var confidence: Double
+
+    public init(
+        time: Date,
+        targetCelsius: Double,
+        probeCelsius: Double,
+        ambientCelsius: Double? = nil,
+        state: EstimateState,
+        eta: Date? = nil,
+        method: EstimateMethod? = nil,
+        celsiusPerMinute: Double? = nil,
+        k: Double? = nil,
+        confidence: Double = 0
+    ) {
+        self.time = time
+        self.targetCelsius = targetCelsius
+        self.probeCelsius = probeCelsius
+        self.ambientCelsius = ambientCelsius
+        self.state = state
+        self.eta = eta
+        self.method = method
+        self.celsiusPerMinute = celsiusPerMinute
+        self.k = k
+        self.confidence = confidence
+    }
+
+    public init(
+        time: Date,
+        targetCelsius: Double,
+        probeCelsius: Double,
+        ambientCelsius: Double? = nil,
+        estimate: Estimate
+    ) {
+        self.init(
+            time: time,
+            targetCelsius: targetCelsius,
+            probeCelsius: probeCelsius,
+            ambientCelsius: ambientCelsius,
+            state: estimate.state,
+            eta: estimate.eta,
+            method: estimate.method,
+            celsiusPerMinute: estimate.celsiusPerMinute,
+            k: estimate.k,
+            confidence: estimate.confidence
+        )
+    }
+
+    public var targetTemperature: Temperature { Temperature(celsius: targetCelsius) }
+    public var probeTemperature: Temperature { Temperature(celsius: probeCelsius) }
+    public var ambientTemperature: Temperature? { ambientCelsius.map(Temperature.init(celsius:)) }
+}
+
 /// A channel participating in a cook.
 public struct CookProbe: Codable, Hashable, Sendable, Identifiable {
     public var id: ChannelKey { key }
@@ -130,11 +194,14 @@ public struct Cook: Codable, Hashable, Sendable, Identifiable {
     public var probes: [CookProbe]
     public var notes: [CookNote]
     public var series: [ChannelKey: [Sample]]
+    /// Recorded done-time predictions over the cook, keyed by internal probe channel.
+    public var predictions: [ChannelKey: [PredictionSample]]
     /// Per-cook override of the "almost done" lead time; nil = app default.
     public var almostDoneLeadTime: TimeInterval?
 
     public init(id: UUID = UUID(), title: String, startedAt: Date, endedAt: Date? = nil,
                 probes: [CookProbe] = [], notes: [CookNote] = [], series: [ChannelKey: [Sample]] = [:],
+                predictions: [ChannelKey: [PredictionSample]] = [:],
                 almostDoneLeadTime: TimeInterval? = nil) {
         self.id = id
         self.title = title
@@ -143,7 +210,26 @@ public struct Cook: Codable, Hashable, Sendable, Identifiable {
         self.probes = probes
         self.notes = notes
         self.series = series
+        self.predictions = predictions
         self.almostDoneLeadTime = almostDoneLeadTime
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, startedAt, endedAt, probes, notes, series, predictions, almostDoneLeadTime
+    }
+
+    // Cooks saved before prediction tracking lack `predictions`.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        endedAt = try c.decodeIfPresent(Date.self, forKey: .endedAt)
+        probes = try c.decode([CookProbe].self, forKey: .probes)
+        notes = try c.decode([CookNote].self, forKey: .notes)
+        series = try c.decode([ChannelKey: [Sample]].self, forKey: .series)
+        predictions = try c.decodeIfPresent([ChannelKey: [PredictionSample]].self, forKey: .predictions) ?? [:]
+        almostDoneLeadTime = try c.decodeIfPresent(TimeInterval.self, forKey: .almostDoneLeadTime)
     }
 
     public var isActive: Bool { endedAt == nil }
@@ -180,6 +266,25 @@ public struct Cook: Codable, Hashable, Sendable, Identifiable {
     public mutating func append(_ sample: Sample, to key: ChannelKey) -> Bool {
         if let last = series[key]?.last, sample.time <= last.time { return false }
         series[key, default: []].append(sample)
+        return true
+    }
+
+    /// Appends a prediction keeping timestamps increasing; overwrites at the exact same timestamp
+    /// (e.g. when a target is changed mid-cook right after a reading).
+    @discardableResult
+    public mutating func appendPrediction(_ sample: PredictionSample, to key: ChannelKey) -> Bool {
+        if var existing = predictions[key], let last = existing.last {
+            if sample.time < last.time { return false }
+            if sample.time == last.time {
+                existing[existing.count - 1] = sample
+                predictions[key] = existing
+                return true
+            }
+            existing.append(sample)
+            predictions[key] = existing
+            return true
+        }
+        predictions[key] = [sample]
         return true
     }
 }

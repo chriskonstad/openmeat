@@ -27,8 +27,30 @@ final class AppModel {
     /// Real and demo cooks are stored apart, so simulated cooks never show up in (or get resumed from)
     /// real history.
     private let realStore: any CookStore
-    private let demoStore: any CookStore
+    let demoStore: any CookStore
     var store: any CookStore { isDemo ? demoStore : realStore }
+    /// Fastest sustainable poll cadence for the active service (20 s on Free Integrations API keys,
+    /// 15 s on Paid keys, 5 s in demo mode or direct Firestore).
+    var minimumPollIntervalSeconds: Double {
+        if let apiService = service as? APIKeyThermoWorksService {
+            return Double(max(apiService.minimumPollSeconds, 1))
+        }
+        return 5
+    }
+
+    var effectivePollIntervalSeconds: Double {
+        launch.pollInterval ?? max(settings.pollIntervalSeconds, minimumPollIntervalSeconds)
+    }
+
+    /// Human-readable note about the active API key's rate limit, if connected via an API key.
+    var apiRateLimitNote: String? {
+        guard let apiService = service as? APIKeyThermoWorksService else { return nil }
+        let floor = apiService.minimumPollSeconds
+        if let perMin = apiService.account.perMinute {
+            return "Your Integrations API key allows \(perMin) requests/min (ThermoWorks caches readings for 15 s), so \(floor) s is the fastest sustainable interval."
+        }
+        return "ThermoWorks recommends polling every \(floor) s for this API key."
+    }
     let launch: LaunchConfiguration
     private let credentials: any CredentialStoring
     private let notificationCenter: any NotificationCenterClient
@@ -108,7 +130,7 @@ final class AppModel {
                                                                     http: Self.makeHTTPClient())
             credentials.saveAPIKey(StoredAPIKeySession(apiKey: trimmedKey, baseURL: baseURL, account: result.account))
             credentials.clear()
-            applyRecommendedPollFloor(result.account.recommendedPollSeconds)
+            applyPollFloor(for: result.account)
             becomeReady(service: result.service, timeSource: SystemTimeSource(), scale: 1, demo: false)
         } catch {
             signInError = error.localizedDescription
@@ -116,11 +138,9 @@ final class AppModel {
         }
     }
 
-    private func applyRecommendedPollFloor(_ recommendedPollSeconds: Int) {
-        let floor = Double(max(recommendedPollSeconds, 1))
-        if settings.pollIntervalSeconds < floor {
-            settings.pollIntervalSeconds = floor
-        }
+    private func applyPollFloor(for account: APIKeyAccount) {
+        let floor = Double(max(account.minimumPollSeconds, 1))
+        settings.applyMinimumPollInterval(floor)
     }
 
     private func restore(_ stored: StoredSession) {
@@ -135,7 +155,7 @@ final class AppModel {
     }
 
     private func restore(_ stored: StoredAPIKeySession) {
-        applyRecommendedPollFloor(stored.account.recommendedPollSeconds)
+        applyPollFloor(for: stored.account)
         becomeReady(service: APIKeyThermoWorksService(apiKey: stored.apiKey, account: stored.account,
                                                      baseURL: stored.baseURL, http: Self.makeHTTPClient()),
                     timeSource: SystemTimeSource(), scale: 1, demo: false)
@@ -161,8 +181,6 @@ final class AppModel {
         } else {
             Task {
                 await resumeUnfinishedCook()
-                // Capture the real device/channel layout for diagnostics (SPEC §3.3).
-                _ = try? await discover()
             }
         }
     }
@@ -221,7 +239,7 @@ final class AppModel {
     private func run(_ cook: Cook) {
         guard let service else { return }
         var options = LiveCookSession.Options()
-        let poll = launch.pollInterval ?? settings.pollIntervalSeconds
+        let poll = effectivePollIntervalSeconds
         options.pollInterval = .milliseconds(Int(poll * 1000))
         // In scaled time, staleness is measured in simulated seconds.
         options.staleAfter = max(180, poll * timeScale * 3)
@@ -234,21 +252,33 @@ final class AppModel {
             wallClock: { date in (clock as? ScaledTimeSource)?.wallClock(for: date) ?? date })
         activeCook = model
         model.start()
+        if !isDemo {
+            BackgroundRefresh.schedule()
+        }
+    }
+
+    func syncPollInterval() async {
+        let poll = effectivePollIntervalSeconds
+        await activeCook?.updatePollInterval(seconds: poll, timeScale: timeScale)
     }
 
     func endCook(_ model: LiveCookModel) async {
         await model.end()
         activeCook = nil
+        BackgroundRefresh.cancel()
     }
 
     // MARK: Background
 
-    /// Called from a BGAppRefreshTask or when the app is about to be suspended.
+    /// Called from a BGAppRefreshTask, a Lock Screen LiveActivityIntent, or when about to suspend.
     func performBackgroundRefresh() async {
+        if activeCook == nil, !isDemo, service != nil {
+            await resumeUnfinishedCook()
+        }
         await activeCook?.backgroundRefresh()
     }
 
     func prepareForBackground() async {
-        await activeCook?.prepareForBackground()
+        await activeCook?.prepareForBackground(minimumPollInterval: effectivePollIntervalSeconds)
     }
 }

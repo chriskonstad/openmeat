@@ -227,4 +227,57 @@ struct FormattingTests {
         #expect(Formatting.rate(1, unit: .fahrenheit) == "+1.8°/min")
         #expect(Formatting.rate(nil, unit: .celsius) == nil)
     }
+
+    @Test func etaDriftAndPredictionErrors() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let steady = PredictionDrift(deltaSeconds: 30, windowSeconds: 900, previousETA: now, currentETA: now.addingTimeInterval(30))
+        #expect(Formatting.etaDrift(steady) == "ETA steady (15m)")
+
+        let later = PredictionDrift(deltaSeconds: 1080, windowSeconds: 900, previousETA: now, currentETA: now.addingTimeInterval(1080))
+        #expect(Formatting.etaDrift(later) == "↗ +18m later (15m)")
+
+        let sooner = PredictionDrift(deltaSeconds: -720, windowSeconds: 900, previousETA: now, currentETA: now.addingTimeInterval(-720))
+        #expect(Formatting.etaDrift(sooner) == "↘ 12m sooner (15m)")
+
+        #expect(Formatting.predictionError(-1440) == "24m early")
+        #expect(Formatting.predictionError(480) == "+8m late")
+        #expect(Formatting.predictionError(20) == "on time")
+    }
+}
+
+@Suite("Prediction series builder")
+struct PredictionSeriesBuilderTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    let meat = ChannelKey(deviceSerial: "RFX", channel: "0")
+
+    @Test func splitsSegmentsAcrossStallAndCapturesActualFinish() throws {
+        let target = Temperature(fahrenheit: 203)
+        var cook = Cook(title: "Brisket", startedAt: t0, probes: [
+            CookProbe(key: meat, label: "Brisket", role: .internal, target: target),
+        ])
+        cook.append(Sample(time: t0.addingTimeInterval(1800), celsius: 60), to: meat)
+        cook.append(Sample(time: t0.addingTimeInterval(7200), celsius: target.celsius), to: meat)
+
+        cook.appendPrediction(PredictionSample(time: t0.addingTimeInterval(1800), targetCelsius: target.celsius,
+                                               probeCelsius: 60, state: .estimating, eta: t0.addingTimeInterval(5400)), to: meat)
+        cook.appendPrediction(PredictionSample(time: t0.addingTimeInterval(2400), targetCelsius: target.celsius,
+                                               probeCelsius: 68, state: .stalled), to: meat)
+        cook.appendPrediction(PredictionSample(time: t0.addingTimeInterval(3600), targetCelsius: target.celsius,
+                                               probeCelsius: 68.2, state: .stalled), to: meat)
+        cook.appendPrediction(PredictionSample(time: t0.addingTimeInterval(4800), targetCelsius: target.celsius,
+                                               probeCelsius: 78, state: .estimating, eta: t0.addingTimeInterval(7100)), to: meat)
+
+        let built = try #require(PredictionSeriesBuilder.series(for: cook).first)
+        #expect(built.segments.count == 2)
+        #expect(built.stallSpans.count == 1)
+        #expect(built.actualFinishOffset == 7200)
+
+        let samples = cook.effectivePredictions(for: meat)
+        #expect(PredictionSeriesBuilder.prediction(at: t0.addingTimeInterval(2500), in: samples)?.state == .stalled)
+        #expect(PredictionSeriesBuilder.prediction(at: t0.addingTimeInterval(5000), in: samples)?.state == .estimating)
+
+        let domain = PredictionSeriesBuilder.yDomain([built])
+        #expect(domain.contains(5400))
+        #expect(domain.contains(7200))
+    }
 }

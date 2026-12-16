@@ -50,6 +50,7 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         # HTTPS only (exempt) — skips the export-compliance prompt on every upload.
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [fetch]
@@ -67,6 +68,7 @@ targets:
     sources:
       - OpenMEATWidgets
       - path: Shared/CookActivityAttributes.swift
+      - path: Shared/RefreshCookActivityIntent.swift
       - path: Shared/Brand.swift
     dependencies:
       - package: OpenMEATKit

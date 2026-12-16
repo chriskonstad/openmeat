@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import CookCore
 import SwiftUI
 import WidgetKit
@@ -123,8 +124,8 @@ private struct CookProgress: View {
 }
 
 /// Always visible: when the newest reading was taken, and a self-updating "x minutes ago".
-/// Turns into a warning when the app hasn't updated the activity in a while (`activityIsStale`,
-/// i.e. iOS suspended it) or the probes stopped reporting (`state.isDataStale`).
+/// Tapping the refresh button runs `RefreshCookActivityIntent` in the background to pull fresh
+/// readings from ThermoWorks Cloud right on the Lock Screen or Dynamic Island without opening OpenMEAT.
 private struct FreshnessText: View {
     let state: CookActivityAttributes.ContentState
     let activityIsStale: Bool
@@ -136,9 +137,22 @@ private struct FreshnessText: View {
             Text("Updated \(state.updatedAt.formatted(date: .omitted, time: .shortened)) ·")
             Text(.currentDate, format: .reference(to: state.updatedAt, allowedFields: [.day, .hour, .minute], maxFieldCount: 1))
             if activityIsStale {
-                Text("· open app to refresh")
+                Text("· tap to refresh")
             } else if state.isDataStale {
                 Text("· probe not reporting")
+            }
+            Spacer(minLength: 4)
+            if !state.isEnded {
+                Button(intent: RefreshCookActivityIntent()) {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .labelStyle(.iconOnly)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Brand.cream)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Brand.ember.opacity(0.35), in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .font(.caption2.weight(warning ? .semibold : .regular))

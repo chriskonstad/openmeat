@@ -1,10 +1,12 @@
 import CookCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct HistoryView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var summaries: [CookSummary] = []
+    @State private var allFinishedCooks: [Cook] = []
 
     var body: some View {
         NavigationStack {
@@ -45,6 +47,26 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
+            .toolbar {
+                if !allFinishedCooks.isEmpty {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Export Dataset", systemImage: "square.and.arrow.up") {
+                            ShareLink(
+                                item: ExportFile.predictionsCSV(cooks: allFinishedCooks, filename: "openmeat-predictions.csv", unit: settings.unit),
+                                preview: SharePreview("openmeat-predictions.csv")
+                            ) {
+                                Label("All Predictions / Training CSV", systemImage: "chart.line.uptrend.xyaxis")
+                            }
+                            if let jsonFile = ExportFile.cooksJSON(cooks: allFinishedCooks, filename: "openmeat-cooks.json") {
+                                ShareLink(item: jsonFile, preview: SharePreview("openmeat-cooks.json")) {
+                                    Label("All Cooks (JSON)", systemImage: "curlybraces")
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier(AccessibilityID.History.exportDataset)
+                    }
+                }
+            }
             .navigationDestination(for: UUID.self) { id in
                 CookDetailView(id: id)
             }
@@ -55,7 +77,15 @@ struct HistoryView: View {
 
     private func reload() async {
         // The active cook is persisted too; only list finished cooks.
-        summaries = ((try? await model.store.summaries()) ?? []).filter { $0.endedAt != nil }
+        let finished = ((try? await model.store.summaries()) ?? []).filter { $0.endedAt != nil }
+        summaries = finished
+        var loaded: [Cook] = []
+        for summary in finished {
+            if let cook = try? await model.store.load(id: summary.id) {
+                loaded.append(cook)
+            }
+        }
+        allFinishedCooks = loaded
     }
 }
 
@@ -64,6 +94,7 @@ struct CookDetailView: View {
     @Environment(AppSettings.self) private var settings
     let id: UUID
     @State private var cook: Cook?
+    @State private var chartMode: CookChartMode = .temperature
 
     var body: some View {
         ScrollView {
@@ -71,9 +102,25 @@ struct CookDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("\(cook.startedAt.formatted(date: .long, time: .shortened)) · \(Formatting.duration(cook.duration(asOf: cook.startedAt)))")
                         .foregroundStyle(.secondary)
-                    CookChartView(cook: cook, estimates: [:], unit: settings.unit, now: cook.endedAt ?? cook.startedAt, isLive: false)
-                        .frame(height: 320)
-                        .accessibilityIdentifier(AccessibilityID.History.detailChart)
+                    if cook.hasPredictionHistoryOrTarget {
+                        Picker("Chart", selection: $chartMode) {
+                            ForEach(CookChartMode.allCases) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier(AccessibilityID.Live.chartMode)
+                    }
+                    if chartMode == .prediction && cook.hasPredictionHistoryOrTarget {
+                        PredictionChartView(cook: cook, unit: settings.unit, now: cook.endedAt ?? cook.startedAt, isLive: false)
+                            .frame(height: 320)
+                            .accessibilityIdentifier(AccessibilityID.History.detailChart)
+                    } else {
+                        CookChartView(cook: cook, estimates: [:], unit: settings.unit, now: cook.endedAt ?? cook.startedAt, isLive: false)
+                            .frame(height: 320)
+                            .accessibilityIdentifier(AccessibilityID.History.detailChart)
+                    }
+                    PredictionAccuracySection(cook: cook, unit: settings.unit)
                     Text("Notes").font(.headline)
                     NoteList(notes: cook.notes, startedAt: cook.startedAt)
                 }
@@ -85,13 +132,69 @@ struct CookDetailView: View {
         .navigationTitle(cook?.title ?? "")
         .toolbar {
             if let cook {
-                ShareLink(item: CookExporter.csv(cook, unit: settings.unit),
-                          preview: SharePreview("\(cook.title).csv")) {
-                    Label("Export CSV", systemImage: "square.and.arrow.up")
+                let stem = ExportFile.safeFilename(cook.title)
+                Menu("Export", systemImage: "square.and.arrow.up") {
+                    ShareLink(
+                        item: ExportFile.readingsCSV(cook: cook, filename: "\(stem).csv", unit: settings.unit),
+                        preview: SharePreview("\(stem).csv")
+                    ) {
+                        Label("Temperatures & Notes (CSV)", systemImage: "tablecells")
+                    }
+                    if cook.hasPredictionHistoryOrTarget {
+                        ShareLink(
+                            item: ExportFile.predictionsCSV(cooks: [cook], filename: "\(stem)-predictions.csv", unit: settings.unit),
+                            preview: SharePreview("\(stem)-predictions.csv")
+                        ) {
+                            Label("Predictions / Training Data (CSV)", systemImage: "chart.line.uptrend.xyaxis")
+                        }
+                    }
+                    if let jsonFile = ExportFile.cookJSON(cook: cook, filename: "\(stem).json") {
+                        ShareLink(item: jsonFile, preview: SharePreview("\(stem).json")) {
+                            Label("Full Cook Data (JSON)", systemImage: "curlybraces")
+                        }
+                    }
                 }
                 .accessibilityIdentifier(AccessibilityID.History.export)
             }
         }
         .task { cook = try? await model.store.load(id: id) }
+    }
+}
+
+/// File-backed `Transferable` wrapper so Share Sheet exports actual named `.csv` and `.json` files.
+struct ExportFile: Transferable, Sendable {
+    var filename: String
+    var data: Data
+    var contentType: UTType
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .data) { $0.data }
+            .suggestedFileName { $0.filename }
+    }
+
+    static func safeFilename(_ raw: String) -> String {
+        let cleaned = raw
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "cook" : cleaned
+    }
+
+    static func readingsCSV(cook: Cook, filename: String, unit: TemperatureUnit) -> ExportFile {
+        ExportFile(filename: filename, data: Data(CookExporter.csv(cook, unit: unit).utf8), contentType: .commaSeparatedText)
+    }
+
+    static func predictionsCSV(cooks: [Cook], filename: String, unit: TemperatureUnit) -> ExportFile {
+        ExportFile(filename: filename, data: Data(CookExporter.predictionsCSV(cooks, unit: unit).utf8), contentType: .commaSeparatedText)
+    }
+
+    static func cookJSON(cook: Cook, filename: String) -> ExportFile? {
+        guard let data = try? CookExporter.json(cook) else { return nil }
+        return ExportFile(filename: filename, data: data, contentType: .json)
+    }
+
+    static func cooksJSON(cooks: [Cook], filename: String) -> ExportFile? {
+        guard let data = try? CookExporter.json(cooks) else { return nil }
+        return ExportFile(filename: filename, data: data, contentType: .json)
     }
 }

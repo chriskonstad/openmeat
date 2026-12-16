@@ -24,6 +24,29 @@ public struct APIKeyAccount: Sendable, Equatable, Codable {
     /// How often the API suggests polling. Devices report about once a minute.
     public var recommendedPollSeconds: Int
 
+    /// ThermoWorks caches `/v1/devices` responses for 15 seconds.
+    public static let serverCacheSeconds = 15
+
+    /// Fastest sustainable single-request poll interval for this key's rate limits.
+    ///
+    /// Free keys allow 4 requests/min and 3,000/day: reserving 1 request/min of headroom for
+    /// manual refreshes yields 20 s (3/min) rather than the coarse 60 s recommendation, catching
+    /// 30 s gateway updates and avoiding 2+ minute phase lag. Keys without rate-limit metadata
+    /// fall back to `recommendedPollSeconds`.
+    public var minimumPollSeconds: Int {
+        guard let perMinute, perMinute > 0 else {
+            return max(1, recommendedPollSeconds)
+        }
+        let sustainablePerMinute = max(1, perMinute > 1 ? perMinute - 1 : 1)
+        let fromMinute = Int(ceil(60.0 / Double(sustainablePerMinute)))
+        let fromDay: Int = if let perDay, perDay > 0 {
+            Int(ceil((16.0 * 3600.0) / Double(perDay)))
+        } else {
+            0
+        }
+        return max(Self.serverCacheSeconds, fromMinute, fromDay)
+    }
+
     public init(
         accountID: String? = nil, keyID: String? = nil, keyName: String? = nil,
         scopes: [String] = [], deviceIDs: [String]? = nil, apiTier: String? = nil,
@@ -135,12 +158,13 @@ public struct APIKeyDevice: Sendable, Equatable, Decodable {
     public var wifiSignal: Double?
     public var gatewaySignal: Double?
     public var lastSeen: String?
+    public var nextExpectedConnection: String?
     public var transmitIntervalSeconds: Double?
     public var channels: [APIKeyChannel]
 
     private enum CodingKeys: String, CodingKey {
         case id, serial, label, model, type, battery, batteryState
-        case wifiSignal, gatewaySignal, lastSeen, transmitIntervalSeconds, channels
+        case wifiSignal, gatewaySignal, lastSeen, nextExpectedConnection, transmitIntervalSeconds, channels
     }
 
     public init(from decoder: any Decoder) throws {
@@ -155,6 +179,7 @@ public struct APIKeyDevice: Sendable, Equatable, Decodable {
         wifiSignal = try c.decodeIfPresent(Double.self, forKey: .wifiSignal)
         gatewaySignal = try c.decodeIfPresent(Double.self, forKey: .gatewaySignal)
         lastSeen = try c.decodeIfPresent(String.self, forKey: .lastSeen)
+        nextExpectedConnection = try c.decodeIfPresent(String.self, forKey: .nextExpectedConnection)
         transmitIntervalSeconds = try c.decodeIfPresent(Double.self, forKey: .transmitIntervalSeconds)
         channels = try c.decodeIfPresent([APIKeyChannel].self, forKey: .channels) ?? []
     }

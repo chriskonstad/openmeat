@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import ThermoWorksMock
 @testable import ThermoWorksCloud
@@ -147,5 +148,62 @@ struct APIKeyServiceTests {
         #expect(user.uid == "test-account-id")
         #expect(user.accountID == "test-account-id")
         #expect(user.displayName == "OpenMEAT")
+    }
+
+    @Test func minimumPollSecondsUsesRateLimitsWithHeadroom() {
+        let free = APIKeyAccount(perMinute: 4, perDay: 3000, recommendedPollSeconds: 60)
+        #expect(free.minimumPollSeconds == 20)
+
+        let paid = APIKeyAccount(perMinute: 60, perDay: 50_000, recommendedPollSeconds: 60)
+        #expect(paid.minimumPollSeconds == 15)
+
+        let unknown = APIKeyAccount(recommendedPollSeconds: 60)
+        #expect(unknown.minimumPollSeconds == 60)
+    }
+
+    @Test func devicesWithChannelsAndPollEachUseOneRequest() async throws {
+        let stub = stub()
+        let service = try await connect(stub)
+
+        let discovered = try await service.devicesWithChannels()
+        #expect(discovered.count == 2)
+        #expect(stub.requests(matching: "/v1/devices").count == 1)
+        #expect(stub.requests(matching: "/v1/devices").first?.cachePolicy == .reloadIgnoringLocalCacheData)
+
+        let polled = try await service.poll(
+            channels: [TWChannelRef(deviceSerial: "RFX-MEAT-1", number: "0")],
+            includeDevices: true
+        )
+        #expect(polled.channels.count == 1)
+        #expect(polled.devices?.count == 2)
+        #expect(stub.requests(matching: "/v1/devices").count == 2)
+    }
+
+    @Test func rateLimitCooldownRespectsRetryAfterBeforeHittingNetworkAgain() async throws {
+        let clock = Mutex(Date(timeIntervalSince1970: 1_800_000_000))
+        let stub = StubHTTPClient()
+        stub.on("GET", "/v1/me", .fixture("api_me"))
+        stub.on("GET", "/v1/devices",
+                .json(#"{"error":{"code":"rate_limited","message":"slow down"}}"#, status: 429, headers: ["Retry-After": "30"]),
+                .fixture("api_devices"))
+        let (service, _) = try await APIKeyThermoWorksService.connect(apiKey: "twk_test", http: stub, now: { clock.withLock { $0 } })
+
+        await #expect(throws: ThermoWorksError.rateLimited(retryAfter: 30)) {
+            _ = try await service.devices()
+        }
+        #expect(stub.requests(matching: "/v1/devices").count == 1)
+
+        // 10s later: still inside local cooldown, no extra HTTP request sent.
+        clock.withLock { $0 = $0.addingTimeInterval(10) }
+        await #expect(throws: ThermoWorksError.rateLimited(retryAfter: 20)) {
+            _ = try await service.devices()
+        }
+        #expect(stub.requests(matching: "/v1/devices").count == 1)
+
+        // After Retry-After elapses: resumes polling normally.
+        clock.withLock { $0 = $0.addingTimeInterval(25) }
+        let recovered = try await service.devices()
+        #expect(recovered.count == 2)
+        #expect(stub.requests(matching: "/v1/devices").count == 2)
     }
 }

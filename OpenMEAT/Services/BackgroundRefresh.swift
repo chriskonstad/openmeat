@@ -27,7 +27,11 @@ enum BackgroundRefresh {
     static func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: taskIdentifier)
         request.earliestBeginDate = Date().addingTimeInterval(requestedInterval)
-        try? BGTaskScheduler.shared.submit(request)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            Diagnostics.log("BG schedule failed: \(error.localizedDescription)")
+        }
     }
 
     static func cancel() {
@@ -35,7 +39,8 @@ enum BackgroundRefresh {
     }
 
     private static func handle(_ task: BGTask, model: AppModel?) {
-        guard let model, model.activeCook != nil else {
+        Diagnostics.log("BG refresh task woke")
+        guard let model else {
             task.setTaskCompleted(success: true)
             return
         }
@@ -43,9 +48,16 @@ enum BackgroundRefresh {
         let work = Task { @MainActor in
             await model.performBackgroundRefresh()
         }
-        task.expirationHandler = { work.cancel() }
+        task.expirationHandler = {
+            Diagnostics.log("BG refresh task expired")
+            work.cancel()
+        }
         Task { @MainActor in
             await work.value
+            if model.activeCook == nil {
+                cancel()
+            }
+            Diagnostics.log("BG refresh task completed cancelled=\(work.isCancelled)")
             task.setTaskCompleted(success: !work.isCancelled)
         }
     }

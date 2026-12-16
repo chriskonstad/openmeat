@@ -142,7 +142,8 @@ struct StartCookView: View {
         .task {
             while !Task.isCancelled {
                 await load()
-                try? await Task.sleep(for: .seconds(30))
+                let delay = max(30, model.minimumPollIntervalSeconds)
+                try? await Task.sleep(for: .seconds(delay))
             }
         }
         .refreshable { await load() }

@@ -10,17 +10,21 @@ public struct SessionSnapshot: Sendable, Equatable {
     /// Smoothed °C/min for every meat probe, targeted or not.
     public var rates: [ChannelKey: Double] = [:]
     public var staleChannels: Set<ChannelKey>
-    /// Battery/signal for the cook's devices plus the gateway, keyed by serial. Refreshed every few minutes.
+    /// Latest contact timestamp (`lastSeen` or `lastTelemetrySaved`) observed per channel.
+    public var lastContact: [ChannelKey: Date] = [:]
+    /// Battery/signal for the cook's devices plus the gateway, keyed by serial.
     public var devices: [String: DeviceHealth]
     public var lastPoll: Date?
     public var lastError: String?
     public var now: Date
 
     public init(cook: Cook, estimates: [ChannelKey: Estimate] = [:], staleChannels: Set<ChannelKey> = [],
-                devices: [String: DeviceHealth] = [:], lastPoll: Date? = nil, lastError: String? = nil, now: Date) {
+                lastContact: [ChannelKey: Date] = [:], devices: [String: DeviceHealth] = [:],
+                lastPoll: Date? = nil, lastError: String? = nil, now: Date) {
         self.cook = cook
         self.estimates = estimates
         self.staleChannels = staleChannels
+        self.lastContact = lastContact
         self.devices = devices
         self.lastPoll = lastPoll
         self.lastError = lastError
@@ -29,9 +33,12 @@ public struct SessionSnapshot: Sendable, Equatable {
 
     public func estimate(_ key: ChannelKey) -> Estimate? { estimates[key] }
 
-    /// Time of the newest reading from any channel — "how fresh is what I'm looking at".
+    /// Time of the newest reading or confirmed probe check-in from any channel —
+    /// "how fresh is what I'm looking at".
     public var latestReadingTime: Date? {
-        cook.probes.compactMap { cook.series[$0.key]?.last?.time }.max()
+        cook.probes.compactMap { probe in
+            [cook.series[probe.key]?.last?.time, lastContact[probe.key]].compactMap { $0 }.max()
+        }.max()
     }
 
     /// True when no channel has reported recently (gateway offline, app was suspended, network down).
@@ -48,20 +55,24 @@ public struct SessionSnapshot: Sendable, Equatable {
     }
 }
 
-/// Owns an active cook: polls ThermoWorks, records samples, runs estimators, persists, publishes snapshots.
+/// Owns an active cook: polls ThermoWorks, records samples & ETA predictions, runs estimators, persists, publishes snapshots.
 public actor LiveCookSession {
     public typealias EstimatorFactory = @Sendable () -> any DoneTimeEstimator
 
     public struct Options: Sendable {
-        /// Real-time seconds between polls.
+        /// Real-time duration between polls.
         public var pollInterval: Duration = .seconds(15)
-        /// A channel with no new reading for this long (in `TimeSource` time) is stale.
+        /// A channel with no reading or check-in for this long (in `TimeSource` time) is stale.
         public var staleAfter: TimeInterval = 180
         /// Ambient readings older than this (relative to the probe reading) aren't used for estimates.
         public var ambientMaxAge: TimeInterval = 120
+        /// When ThermoWorks Cloud advances `lastSeen` on a heartbeat without advancing
+        /// `lastTelemetrySaved` (e.g. steady temperature inside `temperatureDeltaTrigger`), record
+        /// a steady-state sample after this much time has elapsed since the last sample.
+        public var steadyHeartbeatSampleInterval: TimeInterval = 60
         /// Persist after this many poll cycles that recorded new samples.
         public var saveEveryPolls: Int = 4
-        /// Re-read device documents (battery, signal) this often, in `TimeSource` time.
+        /// Re-read device documents (battery, signal) this often on multi-endpoint services, in `TimeSource` time.
         public var deviceRefreshInterval: TimeInterval = 5 * 60
 
         public init() {}
@@ -71,17 +82,25 @@ public actor LiveCookSession {
     private let service: any ThermoWorksService
     private let store: (any CookStore)?
     private let time: any TimeSource
-    private let options: Options
+    private var options: Options
     private let makeEstimator: EstimatorFactory
 
     private var estimators: [ChannelKey: any DoneTimeEstimator] = [:]
     private var lastTelemetry: [ChannelKey: Date] = [:]
+    /// Latest `channel.lastSeen` seen from the cloud, used to detect genuine new probe heartbeats.
+    private var lastObservedSeen: [ChannelKey: Date] = [:]
+    /// Latest confirmed contact (`max(lastSampleTime, lastSeen)`) per channel.
+    private var lastContact: [ChannelKey: Date] = [:]
     private var lastPoll: Date?
+    private var lastPollContinuous: ContinuousClock.Instant?
     private var lastError: String?
+    private var retryDelayOverride: Duration?
     private var devices: [String: DeviceHealth] = [:]
     private var lastDeviceRefresh: Date?
     private var pollsSinceSave = 0
     private var pollTask: Task<Void, Never>?
+    private var sleepTask: Task<Void, Never>?
+    private var inFlightPoll: Task<SessionSnapshot, Never>?
     private var continuations: [UUID: AsyncStream<SessionSnapshot>.Continuation] = [:]
 
     public init(
@@ -101,7 +120,10 @@ public actor LiveCookSession {
         // Resuming a cook (e.g. after relaunch): rebuild estimator state from recorded samples.
         estimators = Self.estimators(for: cook, make: makeEstimator, ambientMaxAge: options.ambientMaxAge)
         for (key, samples) in cook.series {
-            lastTelemetry[key] = samples.last?.time
+            if let lastTime = samples.last?.time {
+                lastTelemetry[key] = lastTime
+                lastContact[key] = lastTime
+            }
         }
     }
 
@@ -119,11 +141,20 @@ public actor LiveCookSession {
             rates[key] = estimator.celsiusPerMinute
         }
         let stale = Set(cook.probes.map(\.key).filter { key in
-            guard let last = cook.series[key]?.last?.time else { return lastPoll != nil }
-            return now.timeIntervalSince(last) > options.staleAfter
+            let latest = [cook.series[key]?.last?.time, lastContact[key]].compactMap { $0 }.max()
+            guard let latest else { return lastPoll != nil }
+            return now.timeIntervalSince(latest) > options.staleAfter
         })
-        var snapshot = SessionSnapshot(cook: cook, estimates: estimates, staleChannels: stale, devices: devices,
-                                       lastPoll: lastPoll, lastError: lastError, now: now)
+        var snapshot = SessionSnapshot(
+            cook: cook,
+            estimates: estimates,
+            staleChannels: stale,
+            lastContact: lastContact,
+            devices: devices,
+            lastPoll: lastPoll,
+            lastError: lastError,
+            now: now
+        )
         snapshot.rates = rates
         return snapshot
     }
@@ -151,43 +182,97 @@ public actor LiveCookSession {
 
     public func start() {
         guard pollTask == nil else { return }
-        let interval = options.pollInterval
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.pollOnce()
-                try? await Task.sleep(for: interval)
+                guard let self else { return }
+                await self.pollOnce()
+                guard !Task.isCancelled else { break }
+                await self.sleepUntilNextPoll()
             }
         }
     }
 
     public func stop() {
+        sleepTask?.cancel()
+        sleepTask = nil
         pollTask?.cancel()
         pollTask = nil
     }
 
-    /// One poll cycle. Exposed for tests and background refresh.
+    /// Updates the polling cadence live (e.g. when the user changes Settings during a cook)
+    /// and wakes any longer sleep so faster intervals take effect right away.
+    public func setPollInterval(_ interval: Duration, staleAfter: TimeInterval? = nil) {
+        options.pollInterval = interval
+        if let staleAfter { options.staleAfter = staleAfter }
+        sleepTask?.cancel()
+    }
+
+    private func sleepUntilNextPoll() async {
+        let targetDelay: Duration = if let retry = retryDelayOverride {
+            max(options.pollInterval, retry)
+        } else if let lastInstant = lastPollContinuous {
+            max(.zero, options.pollInterval - (ContinuousClock.now - lastInstant))
+        } else {
+            options.pollInterval
+        }
+        guard targetDelay > .zero else { return }
+        let waiter = Task<Void, Never> {
+            _ = try? await Task.sleep(for: targetDelay)
+        }
+        sleepTask = waiter
+        await waiter.value
+        if sleepTask == waiter {
+            sleepTask = nil
+        }
+    }
+
+    /// One poll cycle, coalesced so overlapping foreground/pull-to-refresh/timer wakes share
+    /// a single network request and reset the next scheduled poll delay.
     @discardableResult
     public func pollOnce() async -> SessionSnapshot {
+        if let existing = inFlightPoll {
+            return await existing.value
+        }
+        // Wake the timer sleep if an external refresh triggered this poll early.
+        sleepTask?.cancel()
+        let task = Task { await self.performPoll() }
+        inFlightPoll = task
+        let result = await task.value
+        inFlightPoll = nil
+        return result
+    }
+
+    private func performPoll() async -> SessionSnapshot {
         let refs = cook.probes.map { TWChannelRef(deviceSerial: $0.key.deviceSerial, number: $0.key.channel) }
+        let now = time.now
+        let devicesDue = lastDeviceRefresh.map { now.timeIntervalSince($0) >= options.deviceRefreshInterval } ?? true
         do {
-            let channels = try await service.channels(refs)
-            ingest(channels)
+            let polled = try await service.poll(channels: refs, includeDevices: devicesDue)
+            ingest(polled.channels)
+            if let fetchedDevices = polled.devices {
+                applyDevices(fetchedDevices, at: time.now)
+            }
             lastError = nil
+            retryDelayOverride = nil
         } catch {
             lastError = error.localizedDescription
+            if case ThermoWorksError.rateLimited(let retryAfter) = error {
+                retryDelayOverride = .seconds(max(retryAfter ?? APIKeyAccount.serverCacheSeconds, 5))
+            } else {
+                retryDelayOverride = nil
+                // On multi-endpoint services, still attempt device refresh if due so behaviour stays consistent.
+                if devicesDue, let fetchedDevices = try? await service.devices() {
+                    applyDevices(fetchedDevices, at: time.now)
+                }
+            }
         }
-        await refreshDevicesIfDue()
         lastPoll = time.now
+        lastPollContinuous = ContinuousClock.now
         publish()
         return snapshot()
     }
 
-    /// Battery and signal change slowly; one extra request every few minutes keeps them current.
-    /// Failures keep the previous values (channel polling reports errors).
-    private func refreshDevicesIfDue() async {
-        let now = time.now
-        if let last = lastDeviceRefresh, now.timeIntervalSince(last) < options.deviceRefreshInterval { return }
-        guard let fetched = try? await service.devices() else { return }
+    private func applyDevices(_ fetched: [TWDevice], at now: Date) {
         lastDeviceRefresh = now
         let serials = Set(cook.probes.map(\.key.deviceSerial))
         devices = Dictionary(uniqueKeysWithValues: fetched
@@ -198,26 +283,76 @@ public actor LiveCookSession {
     func ingest(_ channels: [TWChannel]) {
         let now = time.now
         var updated: [ChannelKey] = []
+        var contactAdvanced = false
         for channel in channels {
             let key = channel.key
             guard cook.probe(key) != nil, let temperature = channel.temperature else { continue }
-            let readingTime = channel.lastTelemetrySaved ?? now
-            // Firestore docs don't change between telemetry packets — don't record duplicates.
-            if let last = lastTelemetry[key], readingTime <= last { continue }
-            if cook.append(Sample(time: readingTime, celsius: temperature.celsius), to: key) {
-                lastTelemetry[key] = readingTime
+
+            let previousSeen = lastObservedSeen[key]
+            if let seen = channel.lastSeen, seen > (previousSeen ?? .distantPast) {
+                lastObservedSeen[key] = seen
+            }
+            let latestContact = [channel.lastTelemetrySaved, channel.lastSeen].compactMap { $0 }.max()
+            if let latestContact, latestContact > (lastContact[key] ?? .distantPast) {
+                lastContact[key] = latestContact
+                contactAdvanced = true
+            }
+
+            let telemetryTime = channel.lastTelemetrySaved ?? channel.lastSeen ?? now
+            let previousSampleTime = lastTelemetry[key]
+
+            let sampleTimeToRecord: Date?
+            if previousSampleTime == nil || telemetryTime > previousSampleTime! {
+                sampleTimeToRecord = telemetryTime
+            } else if let prevTime = previousSampleTime,
+                      let seen = channel.lastSeen,
+                      seen > (previousSeen ?? .distantPast),
+                      seen.timeIntervalSince(prevTime) >= options.steadyHeartbeatSampleInterval,
+                      channel.status?.uppercased() != "OFFLINE" {
+                // ThermoWorks Cloud updates `lastSeen` on every 30–60 s heartbeat, while
+                // `lastTelemetrySaved` can lag 5+ minutes during slow climbs or stalls when the
+                // delta stays inside `temperatureDeltaTrigger` (1.5 °F). Record confirmed
+                // steady-state heartbeats once a full minute has elapsed so the chart, estimator
+                // (stall detection), and freshness stay live.
+                sampleTimeToRecord = seen
+            } else {
+                sampleTimeToRecord = nil
+            }
+
+            if let sampleTime = sampleTimeToRecord,
+               cook.append(Sample(time: sampleTime, celsius: temperature.celsius), to: key) {
+                lastTelemetry[key] = sampleTime
+                if sampleTime > (lastContact[key] ?? .distantPast) {
+                    lastContact[key] = sampleTime
+                }
                 updated.append(key)
             }
         }
-        // Estimators after all samples so paired ambient readings from this poll are available.
+        // Estimators & prediction tracking run after all samples so paired ambient readings from
+        // this poll are available.
         for key in updated {
             guard let probe = cook.probe(key), probe.role == .internal, let sample = cook.series[key]?.last else { continue }
-            estimators[key, default: makeEstimator()]
-                .ingest(Self.input(for: sample, ambientKey: probe.pairedAmbient, in: cook, maxAge: options.ambientMaxAge))
+            let input = Self.input(for: sample, ambientKey: probe.pairedAmbient, in: cook, maxAge: options.ambientMaxAge)
+            estimators[key, default: makeEstimator()].ingest(input)
+            if let target = probe.target, let estimator = estimators[key] {
+                let estimate = estimator.estimate(target: target, now: sample.time)
+                cook.appendPrediction(
+                    PredictionSample(
+                        time: sample.time,
+                        targetCelsius: target.celsius,
+                        probeCelsius: input.probeCelsius,
+                        ambientCelsius: input.ambientCelsius,
+                        estimate: estimate
+                    ),
+                    to: key
+                )
+            }
         }
         if !updated.isEmpty {
             pollsSinceSave += 1
             if pollsSinceSave >= options.saveEveryPolls { persistSoon() }
+        } else if contactAdvanced {
+            // Freshness moved forward even without a new sample; snapshot() will reflect it.
         }
     }
 
@@ -250,6 +385,32 @@ public actor LiveCookSession {
     public func setTarget(_ target: Temperature?, for key: ChannelKey) {
         guard let index = cook.probes.firstIndex(where: { $0.key == key }) else { return }
         cook.probes[index].target = target
+        if let target, cook.probes[index].role == .internal {
+            if (cook.predictions[key]?.isEmpty ?? true), !(cook.series[key]?.isEmpty ?? true) {
+                // First target set mid-cook: backfill how the ETA evolved up to now.
+                cook.predictions[key] = PredictionAnalysis.replay(
+                    cook: cook,
+                    for: key,
+                    target: target,
+                    ambientMaxAge: options.ambientMaxAge,
+                    makeEstimator: makeEstimator
+                )
+            } else if let sample = cook.series[key]?.last, let estimator = estimators[key] {
+                let input = Self.input(for: sample, ambientKey: cook.probes[index].pairedAmbient, in: cook, maxAge: options.ambientMaxAge)
+                let stamp = max(sample.time, cook.predictions[key]?.last?.time ?? sample.time)
+                let estimate = estimator.estimate(target: target, now: stamp)
+                cook.appendPrediction(
+                    PredictionSample(
+                        time: stamp,
+                        targetCelsius: target.celsius,
+                        probeCelsius: input.probeCelsius,
+                        ambientCelsius: input.ambientCelsius,
+                        estimate: estimate
+                    ),
+                    to: key
+                )
+            }
+        }
         persistSoon()
         publish()
     }

@@ -11,6 +11,7 @@ struct LiveCookView: View {
     @State private var confirmEnd = false
     @State private var renaming: CookProbe?
     @State private var renameText = ""
+    @State private var chartMode: CookChartMode = .temperature
 
     private var snapshot: SessionSnapshot { cook.snapshot }
 
@@ -19,11 +20,7 @@ struct LiveCookView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 probeCards
-                CookChartView(cook: snapshot.cook, estimates: snapshot.estimates, unit: settings.unit,
-                              now: snapshot.now, isLive: true, staleChannels: snapshot.staleChannels,
-                              wallClock: cook.wallClock)
-                    .frame(height: 320)
-                    .accessibilityIdentifier(AccessibilityID.Live.chart)
+                chartSection
                 NotesSection(cook: cook)
             }
             .padding()
@@ -118,6 +115,32 @@ struct LiveCookView: View {
         }
     }
 
+    @ViewBuilder
+    private var chartSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if snapshot.cook.hasPredictionHistoryOrTarget {
+                Picker("Chart", selection: $chartMode) {
+                    ForEach(CookChartMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier(AccessibilityID.Live.chartMode)
+            }
+            if chartMode == .prediction && snapshot.cook.hasPredictionHistoryOrTarget {
+                PredictionChartView(cook: snapshot.cook, unit: settings.unit, now: snapshot.now, isLive: true)
+                    .frame(height: 320)
+                    .accessibilityIdentifier(AccessibilityID.Live.predictionChart)
+            } else {
+                CookChartView(cook: snapshot.cook, estimates: snapshot.estimates, unit: settings.unit,
+                              now: snapshot.now, isLive: true, staleChannels: snapshot.staleChannels,
+                              wallClock: cook.wallClock)
+                    .frame(height: 320)
+                    .accessibilityIdentifier(AccessibilityID.Live.chart)
+            }
+        }
+    }
+
     private var probeCards: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
@@ -199,6 +222,14 @@ struct ProbeCardView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(AccessibilityID.Live.eta(key))
+            if reachedAt == nil,
+               probe.target != nil,
+               let drift = PredictionAnalysis.drift(in: snapshot.cook.predictions[probe.key] ?? []) {
+                Text(Formatting.etaDrift(drift))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(abs(drift.deltaSeconds) >= 90 ? Brand.amber : .secondary)
+                    .accessibilityIdentifier(AccessibilityID.Live.etaDrift(key))
+            }
             let sensors = snapshot.cook.sensors(of: probe.key)
             if !sensors.isEmpty {
                 Button(action: onToggleSensors) {

@@ -78,6 +78,42 @@ struct AppModelTests {
         #expect(settings.pollIntervalSeconds == 60)
     }
 
+    @Test func freeTierAPIKeyMigratesOldForcedSixtySecondFloorToTwentySeconds() {
+        let defaults = UserDefaults(suiteName: "openmeat-tests-\(UUID().uuidString)")!
+        // Simulate v1.0 having automatically written 60 s without explicit user choice.
+        defaults.set(60.0, forKey: "settings.pollIntervalSeconds")
+        let settings = AppSettings(defaults: defaults)
+        let credentials = InMemoryCredentialStore()
+        credentials.saveAPIKey(StoredAPIKeySession(
+            apiKey: "twk_free",
+            baseURL: APIKeyThermoWorksService.defaultBaseURL,
+            account: APIKeyAccount(apiTier: "free", perMinute: 4, perDay: 3000, recommendedPollSeconds: 60)))
+
+        let model = AppModel(
+            launch: LaunchConfiguration(),
+            settings: settings,
+            channels: ChannelPreferences(defaults: defaults),
+            store: InMemoryCookStore(),
+            credentials: credentials,
+            notificationCenter: FakeNotificationCenter(),
+            liveActivities: NoLiveActivityController())
+
+        #expect(model.minimumPollIntervalSeconds == 20)
+        #expect(settings.pollIntervalSeconds == 20)
+
+        // An explicit slower user choice in Settings is preserved on relaunch.
+        settings.setUserPollInterval(60)
+        let reloaded = AppModel(
+            launch: LaunchConfiguration(),
+            settings: AppSettings(defaults: defaults),
+            channels: ChannelPreferences(defaults: defaults),
+            store: InMemoryCookStore(),
+            credentials: credentials,
+            notificationCenter: FakeNotificationCenter(),
+            liveActivities: NoLiveActivityController())
+        #expect(reloaded.settings.pollIntervalSeconds == 60)
+    }
+
     /// Polls a condition without fixed sleeps longer than needed.
     private func waitUntil(timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool) async throws {
         let deadline = ContinuousClock.now + timeout

@@ -50,6 +50,7 @@ protocol LiveActivityControlling: AnyObject {
 @MainActor
 final class LiveActivityController: LiveActivityControlling {
     private var activityID: String?
+    private var currentAttributes: CookActivityAttributes?
     private var lastState: CookActivityAttributes.ContentState?
     private var lastUpdate: Date = .distantPast
     private let minimumInterval: TimeInterval
@@ -58,10 +59,13 @@ final class LiveActivityController: LiveActivityControlling {
         self.minimumInterval = minimumInterval
     }
 
-    /// Updates keep the activity "fresh" this long; past it the widget shows "Updated hh:mm".
-    static let staleAfter: TimeInterval = 20 * 60
+    /// Updates keep the activity "fresh" this long; past it `context.isStale` flips true and the
+    /// Lock Screen shows "tap to refresh" next to the interactive `LiveActivityIntent` button.
+    static let staleAfter: TimeInterval = 3 * 60
 
     func start(cookID: UUID, title: String, startedAt: Date, state: CookActivityAttributes.ContentState) {
+        let attributes = CookActivityAttributes(cookID: cookID, title: title, startedAt: startedAt)
+        currentAttributes = attributes
         let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
         Diagnostics.log("LA start cook=\(cookID) enabled=\(enabled) existing=\(Activity<CookActivityAttributes>.activities.count)")
         guard enabled else { return }
@@ -71,7 +75,10 @@ final class LiveActivityController: LiveActivityControlling {
             update(state, force: true)
             return
         }
-        let attributes = CookActivityAttributes(cookID: cookID, title: title, startedAt: startedAt)
+        requestNewActivity(attributes: attributes, state: state)
+    }
+
+    private func requestNewActivity(attributes: CookActivityAttributes, state: CookActivityAttributes.ContentState) {
         do {
             let activity = try Activity.request(
                 attributes: attributes,
@@ -86,14 +93,39 @@ final class LiveActivityController: LiveActivityControlling {
     }
 
     func update(_ state: CookActivityAttributes.ContentState, force: Bool) {
-        guard let activityID, state != lastState else { return }
-        guard force || Date().timeIntervalSince(lastUpdate) >= minimumInterval else { return }
+        // ActivityKit caps a single Live Activity at 8 hours. On long brisket/pork cooks,
+        // seamlessly replace an expired activity when the app is active so the Lock Screen
+        // keeps showing the cook with its original `startedAt` timer.
+        if let currentAttributes, !state.isEnded {
+            let live = activityID.flatMap { id in
+                Activity<CookActivityAttributes>.activities.first { $0.id == id && $0.activityState == .active }
+            }
+            if live == nil, ActivityAuthorizationInfo().areActivitiesEnabled {
+                if let oldID = activityID {
+                    Diagnostics.log("LA replacing expired activity \(oldID)")
+                    Task { await Self.dismiss(oldID) }
+                    activityID = nil
+                }
+                requestNewActivity(attributes: currentAttributes, state: state)
+                return
+            }
+        }
+
+        guard let activityID else { return }
+        // Always push when the very first real reading replaces an initial "--" placeholder,
+        // and always push when `force` is true so `staleDate` is extended even on unchanged temps.
+        let replacesInitialPlaceholder = lastState?.currentCelsius == nil && state.currentCelsius != nil
+        if !force {
+            guard state != lastState else { return }
+            guard replacesInitialPlaceholder || Date().timeIntervalSince(lastUpdate) >= minimumInterval else { return }
+        }
         lastState = state
         lastUpdate = Date()
         Task { await Self.push(activityID, state, end: false) }
     }
 
     func end(_ state: CookActivityAttributes.ContentState) {
+        currentAttributes = nil
         guard let activityID else { return }
         Diagnostics.log("LA end \(activityID)")
         self.activityID = nil

@@ -419,7 +419,7 @@ struct FlowLayout: Layout {
 }
 
 /// Label at the top of a note's marker line, so markers explain themselves.
-private struct NoteFlag: View {
+struct NoteFlag: View {
     let text: String
     let isFocused: Bool
 

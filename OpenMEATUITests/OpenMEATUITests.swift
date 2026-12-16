@@ -92,6 +92,12 @@ final class OpenMEATUITests: XCTestCase {
         let eta = element(AccessibilityID.Live.eta(tipKey))
         // Either counting down to the target, or (at 600×, quickly) counting up since it was reached.
         wait(for: eta, "label BEGINSWITH '~' OR label CONTAINS 'since target'", timeout: 30)
+
+        // Switching the chart mode shows how the predicted finish time moved over the cook.
+        let mode = app.segmentedControls[AccessibilityID.Live.chartMode]
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        mode.buttons["Finish ETA"].tap()
+        XCTAssertTrue(element(AccessibilityID.Live.predictionChart).waitForExistence(timeout: 5))
     }
 
     func testQuickNoteAppearsInNotes() {

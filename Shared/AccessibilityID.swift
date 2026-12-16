@@ -30,6 +30,8 @@ enum AccessibilityID {
         static let confirmEnd = "live.confirmEnd"
         static let cancelEnd = "live.cancelEnd"
         static let chart = "live.chart"
+        static let chartMode = "live.chart.mode"
+        static let predictionChart = "live.predictionChart"
         static let jumpToLive = "live.jumpToLive"
         static let chartReadout = "live.chart.readout"
         static let lastUpdated = "live.lastUpdated"
@@ -43,6 +45,7 @@ enum AccessibilityID {
         static func probeTemp(_ key: String) -> String { "live.probe.\(key).temp" }
         static func targetButton(_ key: String) -> String { "live.probe.\(key).target" }
         static func eta(_ key: String) -> String { "live.probe.\(key).eta" }
+        static func etaDrift(_ key: String) -> String { "live.probe.\(key).etaDrift" }
         static func legendChip(_ key: String) -> String { "live.legend.\(key)" }
     }
 
@@ -75,7 +78,9 @@ enum AccessibilityID {
         static let empty = "history.empty"
         static func row(_ id: String) -> String { "history.row.\(id)" }
         static let detailChart = "history.detail.chart"
+        static let accuracySummary = "history.detail.accuracy"
         static let export = "history.detail.export"
+        static let exportDataset = "history.exportDataset"
     }
 
     enum Settings {
@@ -84,6 +89,7 @@ enum AccessibilityID {
         static let leadTimeValue = "settings.leadTime.value"
         static let liveActivities = "settings.liveActivities"
         static let keepScreenOn = "settings.keepScreenOn"
+        static let pollInterval = "settings.pollInterval"
         static let signOut = "settings.signOut"
     }
 }

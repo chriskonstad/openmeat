@@ -12,6 +12,9 @@ struct OpenMEATApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         BackgroundRefresh.register { [weak model] in model }
+        RefreshCookActivityIntent.handler = { [weak model] in
+            await model?.performBackgroundRefresh()
+        }
     }
 
     var body: some Scene {
@@ -50,6 +53,9 @@ struct RootView: View {
         }
         .onChange(of: model.activeCook != nil && settings.keepScreenOn, initial: true) { _, keepAwake in
             UIApplication.shared.isIdleTimerDisabled = keepAwake
+        }
+        .onChange(of: settings.pollIntervalSeconds) { _, _ in
+            Task { await model.syncPollInterval() }
         }
     }
 }

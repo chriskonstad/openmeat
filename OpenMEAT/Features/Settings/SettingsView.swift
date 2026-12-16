@@ -36,11 +36,25 @@ struct SettingsView: View {
                 } header: {
                     Text("Background")
                 } footer: {
-                    Text("With OpenMEAT open, readings update every few seconds. In the background iOS only lets the app check in occasionally (often every 15 minutes or more), so the Live Activity's timers keep counting between updates and shows when it last refreshed.")
+                    Text("With OpenMEAT open, readings update continuously. When locked, iOS suspends background polling between system wakes — tap the ↻ button right on the Live Activity to pull fresh readings on the Lock Screen.")
                 }
-                Section("Data") {
-                    Picker("Refresh every", selection: $settings.pollIntervalSeconds) {
-                        ForEach([5.0, 10, 15, 30, 60], id: \.self) { Text("\(Int($0)) s").tag($0) }
+                Section {
+                    let floor = model.minimumPollIntervalSeconds
+                    let options = AppSettings.pollIntervalOptions.filter {
+                        $0 >= floor || $0 == settings.pollIntervalSeconds
+                    }
+                    Picker("Refresh every", selection: Binding(
+                        get: { settings.pollIntervalSeconds },
+                        set: { settings.setUserPollInterval($0) }
+                    )) {
+                        ForEach(options, id: \.self) { Text("\(Int($0)) s").tag($0) }
+                    }
+                    .accessibilityIdentifier(AccessibilityID.Settings.pollInterval)
+                } header: {
+                    Text("Data")
+                } footer: {
+                    if let note = model.apiRateLimitNote {
+                        Text(note)
                     }
                 }
                 Section {

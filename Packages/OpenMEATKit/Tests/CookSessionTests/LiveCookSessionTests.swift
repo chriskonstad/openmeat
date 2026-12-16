@@ -166,6 +166,86 @@ struct LiveCookSessionTests {
         let soonest = snap.estimates.min { ($0.value.eta ?? .distantFuture) < ($1.value.eta ?? .distantFuture) }
         #expect(snap.primaryProbe?.key == soonest?.key)
     }
+
+    @Test func steadyTemperatureHeartbeatsStayFreshAndFeedEstimator() async throws {
+        let clock = ManualTimeSource(t0)
+        let service = SteadyHeartbeatService(serial: "RFX-1", initialTime: t0)
+        let key = ChannelKey(deviceSerial: "RFX-1", channel: "0")
+        let cook = Cook(title: "Brisket", startedAt: t0,
+                        probes: [CookProbe(key: key, label: "Brisket", role: .internal, target: Temperature(fahrenheit: 203))])
+        let session = LiveCookSession(cook: cook, service: service, store: nil, timeSource: clock)
+
+        // First poll: records at lastTelemetrySaved (t0).
+        let first = await session.pollOnce()
+        #expect(first.cook.series[key]?.count == 1)
+        #expect(first.cook.series[key]?.last?.time == t0)
+
+        // Simulate 6 minutes of steady 165 °F stall where ThermoWorks Cloud keeps
+        // lastTelemetrySaved at t0 (delta < 1.5 °F) while lastSeen advances every 60 s.
+        for minute in 1...6 {
+            clock.advance(by: 60)
+            service.advanceLastSeen(to: t0.addingTimeInterval(Double(minute) * 60))
+            _ = await session.pollOnce()
+        }
+
+        let snap = await session.snapshot()
+        #expect(!snap.isStale)
+        #expect(snap.staleChannels.isEmpty)
+        #expect(snap.latestReadingTime == t0.addingTimeInterval(360))
+        // Recorded 1 initial + 6 steady one-minute heartbeat samples.
+        #expect(snap.cook.series[key]?.count == 7)
+    }
+
+    @Test func predictionsAreRecordedLiveAndBackfilledWhenTargetSetMidCook() async throws {
+        let (session, clock, _) = try await makeSession(target: nil)
+        let key = try #require(await session.cook.probes.first { $0.role == .internal }?.key)
+
+        // Cook for 15 minutes with no target set yet.
+        for _ in 0..<(15 * 4) {
+            await session.pollOnce()
+            clock.advance(by: 15)
+        }
+        #expect(await session.cook.predictions[key] == nil)
+
+        // Setting a target mid-cook backfills the prediction history from recorded samples.
+        await session.setTarget(Temperature(fahrenheit: 165), for: key)
+        let backfilled = try #require(await session.cook.predictions[key])
+        #expect(backfilled.count == 60)
+        #expect(backfilled.last?.state == .estimating)
+        #expect(backfilled.last?.eta != nil)
+
+        // Subsequent polls append new predictions.
+        await session.pollOnce()
+        let updated = try #require(await session.cook.predictions[key])
+        #expect(updated.count == 61)
+    }
+}
+
+private final class SteadyHeartbeatService: ThermoWorksService, @unchecked Sendable {
+    let serial: String
+    let telemetrySaved: Date
+    private var lastSeen: Date
+
+    init(serial: String, initialTime: Date) {
+        self.serial = serial
+        self.telemetrySaved = initialTime
+        self.lastSeen = initialTime
+    }
+
+    func advanceLastSeen(to date: Date) { lastSeen = date }
+
+    func currentUser() async throws -> TWUser { TWUser(uid: "u", accountID: "a") }
+    func devices() async throws -> [TWDevice] {
+        [TWDevice(serial: serial, label: "Brisket", type: "rfx", model: "rfx meat", lastSeen: lastSeen)]
+    }
+    func channels(forDevice serial: String) async throws -> [TWChannel] {
+        try await channels([TWChannelRef(deviceSerial: serial, number: "0")])
+    }
+    func channels(_ refs: [TWChannelRef]) async throws -> [TWChannel] {
+        [TWChannel(ref: TWChannelRef(deviceSerial: serial, number: "0"), type: "computed",
+                   value: 165.0, units: "F", status: "NORMAL",
+                   lastSeen: lastSeen, lastTelemetrySaved: telemetrySaved)]
+    }
 }
 
 @Suite("Channel role classifier")

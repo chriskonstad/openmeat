@@ -48,6 +48,29 @@ enum Formatting {
         let value = Temperature.deltaCelsius(celsiusPerMinute, in: unit)
         return value.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always())) + "°/min"
     }
+
+    /// "↗ +18m later (15m)", "↘ 12m sooner (15m)", or "ETA steady (15m)".
+    static func etaDrift(_ drift: PredictionDrift) -> String {
+        let span = duration(drift.windowSeconds)
+        if abs(drift.deltaSeconds) < 90 {
+            return "ETA steady (\(span))"
+        }
+        if drift.deltaSeconds > 0 {
+            return "↗ +\(duration(drift.deltaSeconds)) later (\(span))"
+        }
+        return "↘ \(duration(abs(drift.deltaSeconds))) sooner (\(span))"
+    }
+
+    /// Signed error of an ETA vs. when the target was actually reached ("24m early", "+8m late", "on time").
+    static func predictionError(_ errorSeconds: TimeInterval) -> String {
+        if abs(errorSeconds) < 60 {
+            return "on time"
+        }
+        if errorSeconds < 0 {
+            return "\(duration(abs(errorSeconds))) early"
+        }
+        return "+\(duration(errorSeconds)) late"
+    }
 }
 
 /// Categorical colors for probes: one hue per meat probe, in a fixed order validated for
